@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../app_state.dart';
 import '../car_link/car_link.dart';
@@ -7,11 +8,21 @@ import '../commands.dart';
 import '../shell.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/slide_to_act.dart';
+import 'account_screen.dart';
+import 'control_screen.dart';
 import 'home_edit_screen.dart';
 import 'schedules_screen.dart';
+import 'service_mode_screen.dart';
 import 'sharing_screen.dart';
 import 'vehicles_screen.dart';
 
+/// Home cards the user can still show, hide and reorder ("Нүүрийг засах").
+/// Battery, inside temperature, doors and the next start are always in the
+/// status grid at the top; the driving and system cards are gone.
+const kEditableHomeSections = {HomeSection.location, HomeSection.drivers};
+
+/// "04 Home": the car at a glance, slide to start, quick actions.
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
@@ -19,75 +30,96 @@ class HomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final v = state.vehicle;
+    final run = CommandRunner(
+      context,
+      (msg, icon) => showToast(context, msg, icon: icon),
+    );
+    final extra = state.visibleSections
+        .where(kEditableHomeSections.contains)
+        .toList();
     return Scaffold(
-      appBar: AppBar(
-        leading: const MenuButton(),
-        title: const AppTitle(),
-        actions: const [SwitchVehicleButton()],
-      ),
-      body: RefreshIndicator(
-        color: AppColors.accent,
-        onRefresh: () async {
-          await Future<void>.delayed(const Duration(milliseconds: 600));
-          state.refresh();
-        },
-        child: ListView(
-          padding: const EdgeInsets.only(top: 4, bottom: 24),
-          children: [
-            if (state.serviceModeActive)
-              const _Banner(
-                icon: Icons.build_circle_outlined,
-                text: 'Засварын горим идэвхтэй — алсын асаалт хаалттай',
-                color: AppColors.amber,
-                background: AppColors.amberSoft,
-              ),
-            if (v.simBalance < 1000)
-              _Banner(
-                icon: Icons.sim_card_alert_outlined,
-                text:
-                    'Төхөөрөмжийн SIM үлдэгдэл бага: ${thousands(v.simBalance)}₮',
-                color: AppColors.red,
-                background: AppColors.redSoft,
-                action: 'Цэнэглэх',
-                onAction: () => showToast(context, 'Төлбөр тун удахгүй'),
-              ),
-            if (v.alarming)
-              _Banner(
-                icon: Icons.notifications_active,
-                text: 'ДОХИОЛОЛ: ${alarmCauseText(v.alarmCause)}',
-                color: Colors.white,
-                background: AppColors.red,
-                action: 'Унтраах',
-                onAction: () => CommandRunner(
-                  context,
-                  (msg, icon) => showToast(context, msg, icon: icon),
-                ).setArmed(v, false),
-              ),
-            if (v.alarmKnown) AlarmSwitchCard(vehicle: v),
-            if (v.doorsKnown && v.doorsOpen)
-              _Banner(
-                icon: Icons.sensor_door_outlined,
-                text: 'Машины хаалга онгорхой байна',
-                color: AppColors.red,
-                background: AppColors.redSoft,
-              ),
-            for (final (i, s) in state.visibleSections.indexed)
-              FadeInUp(
-                key: ValueKey(s),
-                order: i + 1,
-                child: _section(context, state, s),
-              ),
-            Center(
-              child: TextButton.icon(
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const HomeEditScreen()),
+      body: SafeArea(
+        bottom: false,
+        child: RefreshIndicator(
+          color: AppColors.accent,
+          onRefresh: () async {
+            await Future<void>.delayed(const Duration(milliseconds: 600));
+            state.refresh();
+          },
+          child: Ticker(
+            active: v.engineOn,
+            builder: (_) => ListView(
+              padding: const EdgeInsets.only(bottom: 24),
+              children: [
+                _Header(state: state, vehicle: v),
+                if (v.alarming)
+                  _Banner(
+                    icon: LucideIcons.siren,
+                    text: 'ДОХИОЛОЛ: ${alarmCauseText(v.alarmCause)}',
+                    color: Colors.white,
+                    background: AppColors.red,
+                    action: 'Унтраах',
+                    onAction: () => run.setArmed(v, false),
+                  ),
+                // Its Settings row is gone, so this is the way back out.
+                if (state.serviceModeActive)
+                  _Banner(
+                    icon: LucideIcons.wrench,
+                    text: 'Засварын горим идэвхтэй — алсын асаалт хаалттай',
+                    color: AppColors.amber,
+                    background: AppColors.amberSoft,
+                    action: 'Унтраах',
+                    onAction: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const ServiceModeScreen(),
+                      ),
+                    ),
+                  ),
+                if (v.simBalance < 1000)
+                  _Banner(
+                    icon: LucideIcons.cardSim,
+                    text:
+                        'Төхөөрөмжийн SIM үлдэгдэл бага: ${thousands(v.simBalance)}₮',
+                    color: AppColors.red,
+                    background: AppColors.redSoft,
+                    action: 'Цэнэглэх',
+                    onAction: () => showToast(context, 'Төлбөр тун удахгүй'),
+                  ),
+                FadeInUp(
+                  child: _HeroCard(state: state, vehicle: v, run: run),
                 ),
-                icon: const Icon(Icons.tune, size: 18),
-                label: const Text('Нүүрийг засах'),
-                style: TextButton.styleFrom(foregroundColor: AppColors.muted),
-              ),
+                FadeInUp(
+                  order: 1,
+                  child: _QuickActions(state: state, vehicle: v, run: run),
+                ),
+                FadeInUp(
+                  order: 2,
+                  child: _StatusGrid(state: state, vehicle: v),
+                ),
+                if (v.alarmKnown)
+                  FadeInUp(order: 3, child: AlarmSwitchCard(vehicle: v)),
+                FadeInUp(order: 4, child: _NextStartCard(state: state)),
+                for (final (i, s) in extra.indexed)
+                  FadeInUp(
+                    key: ValueKey(s),
+                    order: i + 5,
+                    child: _section(context, state, s),
+                  ),
+                Center(
+                  child: TextButton.icon(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const HomeEditScreen()),
+                    ),
+                    icon: const Icon(LucideIcons.slidersHorizontal, size: 16),
+                    label: const Text('Нүүрийг засах'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.muted,
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -104,17 +136,17 @@ class HomeScreen extends StatelessWidget {
         );
         return SectionCard(
           title: s.label,
-          icon: Icons.place_outlined,
+          icon: LucideIcons.mapPin,
           stamp: v.updatedAt,
           child: GestureDetector(
-            onTap: () => ShellTabs.of(context).select(1),
+            onTap: () => ShellTabs.of(context).select(AppTab.track),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 ClipRRect(
                   borderRadius: BorderRadius.circular(14),
                   child: SizedBox(
-                    height: 150,
+                    height: 140,
                     child: AbsorbPointer(
                       child: VehicleMap(key: ValueKey(v.id), vehicle: v),
                     ),
@@ -127,14 +159,15 @@ class HomeScreen extends StatelessWidget {
                       child: Text(
                         v.address,
                         maxLines: 2,
-                        style: const TextStyle(fontSize: 14),
+                        style: const TextStyle(fontSize: 13.5),
                       ),
                     ),
                     StatusPill(
-                      icon: Icons.near_me_outlined,
-                      label: state.distance(meters),
+                      icon: LucideIcons.navigation,
+                      label: 'Танаас ${state.distance(meters)}',
                       color: AppColors.blue,
-                      background: AppColors.blueSoft,
+                      textColor: AppColors.text,
+                      background: AppColors.dark,
                     ),
                   ],
                 ),
@@ -145,7 +178,7 @@ class HomeScreen extends StatelessWidget {
       case HomeSection.drivers:
         return SectionCard(
           title: s.label,
-          icon: Icons.group_outlined,
+          icon: LucideIcons.users,
           action: GestureDetector(
             onTap: () => Navigator.of(
               context,
@@ -156,31 +189,37 @@ class HomeScreen extends StatelessWidget {
               style: TextStyle(
                 color: AppColors.accent,
                 fontWeight: FontWeight.w700,
-                fontSize: 12,
+                fontSize: 11,
+                letterSpacing: 0.8,
               ),
             ),
           ),
           child: SizedBox(
-            height: 78,
+            height: 74,
             child: ListView(
               scrollDirection: Axis.horizontal,
               children: [
                 for (final d in state.drivers)
                   _DriverChip(
-                    avatar: PersonAvatar(driver: d, size: 50),
+                    avatar: PersonAvatar(driver: d, size: 48),
                     label: d.isMe ? 'Та' : d.name.split(' ').first,
                   ),
                 _DriverChip(
                   avatar: InkResponse(
                     onTap: () => showAddDriverSheet(context),
                     child: Container(
-                      width: 50,
-                      height: 50,
-                      decoration: const BoxDecoration(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: AppColors.background,
+                        color: AppColors.dark,
+                        border: Border.all(color: AppColors.stroke),
                       ),
-                      child: const Icon(Icons.add, color: AppColors.muted),
+                      child: const Icon(
+                        LucideIcons.plus,
+                        color: AppColors.muted,
+                        size: 20,
+                      ),
                     ),
                   ),
                   label: 'Нэмэх',
@@ -190,233 +229,640 @@ class HomeScreen extends StatelessWidget {
           ),
         );
       case HomeSection.battery:
-        final (health, color) = v.battery >= 12.4
-            ? ('Сайн', AppColors.accent)
-            : v.battery >= 12.0
-            ? ('Анхаарах', AppColors.amber)
-            : ('Сул', AppColors.red);
-        return SectionCard(
-          title: s.label,
-          icon: Icons.battery_charging_full,
-          stamp: v.updatedAt,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
+      case HomeSection.temperature:
+      case HomeSection.schedule:
+      case HomeSection.status:
+      case HomeSection.driving:
+      case HomeSection.system:
+        return const SizedBox.shrink();
+    }
+  }
+}
+
+/// "Prius ⌄ / Төхөөрөмж 8831 · Улаанбаатар", bell and avatar.
+class _Header extends StatelessWidget {
+  const _Header({required this.state, required this.vehicle});
+  final AppState state;
+  final Vehicle vehicle;
+
+  @override
+  Widget build(BuildContext context) {
+    final v = vehicle;
+    final city = state.profile.city;
+    final sub = [
+      v.deviceId != null ? 'Төхөөрөмж ${v.deviceId}' : v.subtitle,
+      if (city.isNotEmpty) city,
+    ].join(' · ');
+    final dayAgo = DateTime.now().subtract(const Duration(days: 1));
+    final newAlerts = state.events.any(
+      (e) => e.isAlert && e.time.isAfter(dayAgo),
+    );
+    final me = state.drivers.where((d) => d.isMe).firstOrNull;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 10, 16, 14),
+      child: Row(
+        children: [
+          Expanded(
+            child: InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => const VehiclesScreen(pickOnly: true),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          v.name,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.h2.copyWith(fontSize: 21),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      const Icon(
+                        LucideIcons.chevronDown,
+                        size: 18,
+                        color: AppColors.muted,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
                   Text(
-                    v.battery.toStringAsFixed(1),
+                    sub,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontSize: 36,
-                      fontWeight: FontWeight.w300,
-                      height: 1,
+                      color: AppColors.muted,
+                      fontSize: 12,
                     ),
-                  ),
-                  const Padding(
-                    padding: EdgeInsets.only(left: 2, bottom: 3),
-                    child: Text('V', style: TextStyle(fontSize: 15)),
-                  ),
-                  const Spacer(),
-                  StatusPill(
-                    icon: Icons.favorite_outline,
-                    label: health,
-                    color: color,
-                    background: color.withValues(alpha: 0.12),
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
-              BatteryBar(voltage: v.battery),
-            ],
-          ),
-        );
-      case HomeSection.temperature:
-        return SectionCard(
-          title: s.label,
-          icon: Icons.thermostat_outlined,
-          stamp: v.updatedAt,
-          child: Row(
-            children: [
-              _TempTile(
-                icon: Icons.airline_seat_recline_normal_outlined,
-                label: 'Дотор',
-                value: state.temp(v.insideTemp),
-              ),
-              const SizedBox(width: 8),
-              _TempTile(
-                icon: Icons.ac_unit,
-                label: 'Гадна',
-                value: state.temp(v.outsideTemp),
-              ),
-              const SizedBox(width: 8),
-              _TempTile(
-                icon: Icons.settings_input_component_outlined,
-                label: 'Хөдөлгүүр',
-                value: state.temp(v.engineTemp),
-              ),
-            ],
-          ),
-        );
-      case HomeSection.schedule:
-        final active = state.schedules.where((s) => s.enabled).toList();
-        return SectionCard(
-          title: s.label,
-          icon: Icons.schedule,
-          action: GestureDetector(
-            onTap: () => Navigator.of(
-              context,
-            ).push(MaterialPageRoute(builder: (_) => const SchedulesScreen())),
-            child: const Text(
-              'ЗАСАХ',
-              style: TextStyle(
-                color: AppColors.accent,
-                fontWeight: FontWeight.w700,
-                fontSize: 12,
-              ),
             ),
           ),
-          child: active.isEmpty
-              ? const Text(
-                  'Идэвхтэй хуваарь алга',
-                  style: TextStyle(color: AppColors.muted),
-                )
-              : Column(
+          CircleIconButton(
+            icon: LucideIcons.bell,
+            tooltip: 'Сэрэмжлүүлэг',
+            badge: newAlerts,
+            onTap: () => ShellTabs.of(context).select(AppTab.activity),
+          ),
+          const SizedBox(width: 10),
+          GestureDetector(
+            onTap: () => Navigator.of(
+              context,
+              rootNavigator: true,
+            ).push(MaterialPageRoute(builder: (_) => const AccountScreen())),
+            child: me != null
+                ? PersonAvatar(driver: me, size: 40)
+                : CircleAvatar(
+                    radius: 20,
+                    backgroundColor: AppColors.violet,
+                    child: Text(
+                      state.profile.firstName.characters.firstOrNull ?? '?',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 16,
+                      ),
+                    ),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The big card: car photo, status headline and slide-to-start.
+class _HeroCard extends StatelessWidget {
+  const _HeroCard({
+    required this.state,
+    required this.vehicle,
+    required this.run,
+  });
+  final AppState state;
+  final Vehicle vehicle;
+  final CommandRunner run;
+
+  @override
+  Widget build(BuildContext context) {
+    final v = vehicle;
+    final open = [
+      if (v.doorsKnown && v.doorsOpen) 'Хаалга',
+      if (v.trunkOpen) 'Тээш',
+      if (v.hoodOpen) 'Капот',
+    ];
+    final protectedNow = state.isRealCar(v)
+        ? v.alarmKnown && v.armed
+        : v.locked;
+    final showGuard = !state.isLinked(v) || v.alarmKnown;
+    final (title, titleColor) = v.alarming
+        ? ('Дохиолол!', AppColors.red)
+        : v.engineOn
+        ? (
+            v.engineEndsAt == null
+                ? 'Асаалттай'
+                : 'Асаалттай · ${formatCountdown(v.engineRemaining)}',
+            AppColors.accent,
+          )
+        : open.isNotEmpty
+        ? ('${open.join(', ')} онгорхой', AppColors.amber)
+        : ('Бүгд хэвийн', AppColors.text);
+    final guard = [
+      if (!state.isRealCar(v)) v.locked ? 'Түгжээтэй' : 'Түгжээгүй',
+      if (showGuard) protectedNow ? 'Хамгаалалттай' : 'Хамгаалалтгүй',
+    ];
+    final guardColor = protectedNow ? AppColors.green : AppColors.amber;
+    final busy =
+        v.starting ||
+        v.stopping ||
+        v.sending == CarCommand.start ||
+        v.sending == CarCommand.stop;
+    final blocked = state.controlBlockReason(v);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(22),
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: AppColors.stroke),
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFF1B2430), Color(0xFF10151C)],
+            ),
+          ),
+          child: Stack(
+            children: [
+              Positioned.fill(child: _HeroPhoto(vehicle: v)),
+              // Darken the left side so the text stays readable.
+              const Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.centerLeft,
+                      end: Alignment.centerRight,
+                      colors: [Color(0xEE0A0D12), Color(0x330A0D12)],
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    for (final sc in active)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        child: Row(
-                          children: [
-                            Text(
-                              formatTimeOfDay(sc.time),
-                              style: const TextStyle(
-                                fontSize: 24,
-                                fontWeight: FontWeight.w600,
-                              ),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        connectionPill(state, v) ??
+                            StatusPill(
+                              icon: LucideIcons.carFront,
+                              label: v.plate.isEmpty ? v.model : v.plate,
+                              color: AppColors.muted,
+                              textColor: AppColors.text,
+                              background: const Color(0x99141A21),
                             ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Text(
-                                '${describeDays(sc.days)} · ${sc.minutes} мин',
-                                style: const TextStyle(color: AppColors.muted),
-                              ),
-                            ),
-                          ],
+                        StatusPill(
+                          icon: LucideIcons.thermometer,
+                          label: 'Дотор ${state.temp(v.insideTemp)}',
+                          color: AppColors.blue,
+                          textColor: AppColors.text,
+                          background: const Color(0x99141A21),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+                    AnimatedSwitcher(
+                      duration: kFast,
+                      child: Text(
+                        title,
+                        key: ValueKey(title),
+                        maxLines: 2,
+                        style: AppText.h1.copyWith(
+                          color: titleColor,
+                          fontSize: 27,
                         ),
                       ),
-                    if (state.coldStart)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: Row(
-                          children: [
-                            const Icon(
-                              Icons.ac_unit,
-                              size: 16,
-                              color: AppColors.blue,
+                    ),
+                    if (guard.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          Icon(
+                            protectedNow
+                                ? LucideIcons.lock
+                                : LucideIcons.lockOpen,
+                            size: 13,
+                            color: guardColor,
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            guard.join(' · '),
+                            style: TextStyle(
+                              color: guardColor,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
                             ),
-                            const SizedBox(width: 6),
-                            Text(
-                              '${state.temp(state.coldStartThreshold)}-аас хүйтэн бол автоматаар',
-                              style: const TextStyle(
-                                color: AppColors.blue,
-                                fontSize: 13,
-                              ),
+                          ),
+                        ],
+                      ),
+                    ],
+                    const SizedBox(height: 22),
+                    if (blocked != null)
+                      _BlockedNote(text: blocked)
+                    else if (busy)
+                      SizedBox(
+                        height: 56,
+                        child: Center(
+                          child: Text(
+                            v.starting
+                                ? 'Машин асааж байна…'
+                                : v.stopping
+                                ? 'Машин унтарч байна…'
+                                : 'Команд илгээж байна…',
+                            style: const TextStyle(
+                              color: AppColors.accent,
+                              fontWeight: FontWeight.w600,
                             ),
-                          ],
+                          ),
                         ),
+                      )
+                    else
+                      SlideToAct(
+                        key: ValueKey(v.engineOn),
+                        height: 56,
+                        label: v.engineOn
+                            ? 'Гулсуулж унтраах'
+                            : 'Гулсуулж асаах',
+                        icon: v.engineOn
+                            ? LucideIcons.powerOff
+                            : LucideIcons.power,
+                        color: v.engineOn ? AppColors.red : AppColors.accent,
+                        onSubmit: () => run.toggleEngine(v),
                       ),
                   ],
                 ),
-        );
-      case HomeSection.status:
-        String door(bool open) => open ? 'Онгорхой' : 'Хаалттай';
-        Color? warn(bool open) => open ? AppColors.red : null;
-        return SectionCard(
-          title: s.label,
-          icon: Icons.fact_check_outlined,
-          stamp: v.updatedAt,
-          child: Column(
-            children: [
-              ValueRow(
-                label: 'Хөдөлгүүр',
-                value: v.engineOn ? 'Асаалттай' : 'Унтарсан',
-              ),
-              // Unknown on a real car (it only gets the lock signal).
-              if (!state.isRealCar(v))
-                ValueRow(
-                  label: 'Хаалга',
-                  value: v.locked ? 'Түгжээтэй' : 'Түгжээгүй',
-                  valueColor: v.locked ? null : AppColors.amber,
-                ),
-              if (v.doorsKnown)
-                ValueRow(
-                  label: 'Хаалганы төлөв',
-                  value: door(v.doorsOpen),
-                  valueColor: warn(v.doorsOpen),
-                ),
-              ValueRow(
-                label: 'Тээш',
-                value: door(v.trunkOpen),
-                valueColor: warn(v.trunkOpen),
-              ),
-              ValueRow(
-                label: 'Капот',
-                value: door(v.hoodOpen),
-                valueColor: warn(v.hoodOpen),
-                showDivider: false,
               ),
             ],
           ),
-        );
-      case HomeSection.driving:
-        return SectionCard(
-          title: s.label,
-          icon: Icons.speed,
-          stamp: v.updatedAt,
+        ),
+      ),
+    );
+  }
+}
+
+/// The user's own photo of the car, or the default car picture.
+class _HeroPhoto extends StatelessWidget {
+  const _HeroPhoto({required this.vehicle});
+  final Vehicle vehicle;
+
+  @override
+  Widget build(BuildContext context) {
+    final photo = vehicle.photo;
+    if (photo != null) return Image.memory(photo, fit: BoxFit.cover);
+    return Align(
+      alignment: const Alignment(1.25, -0.35),
+      child: FractionallySizedBox(
+        widthFactor: 0.62,
+        child: Opacity(
+          opacity: 0.55,
+          child: RotatedBox(
+            quarterTurns: 1,
+            child: Image.asset('assets/car_top.png', fit: BoxFit.contain),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BlockedNote extends StatelessWidget {
+  const _BlockedNote({required this.text});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: AppColors.redSoft,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        children: [
+          const Icon(LucideIcons.unlink, color: AppColors.red, size: 18),
+          const SizedBox(width: 10),
+          Expanded(child: Text(text, style: const TextStyle(fontSize: 13))),
+        ],
+      ),
+    );
+  }
+}
+
+/// Түгжих · Тайлах · Дуут дохио · Байршил.
+class _QuickActions extends StatelessWidget {
+  const _QuickActions({
+    required this.state,
+    required this.vehicle,
+    required this.run,
+  });
+  final AppState state;
+  final Vehicle vehicle;
+  final CommandRunner run;
+
+  @override
+  Widget build(BuildContext context) {
+    final v = vehicle;
+    final off = state.controlBlockReason(v) != null;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
+      child: Opacity(
+        opacity: off ? 0.4 : 1,
+        child: IgnorePointer(
+          ignoring: off,
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
-              Text(
-                state.distanceValue(v.odometerKm),
-                style: const TextStyle(
-                  fontSize: 32,
-                  fontWeight: FontWeight.w300,
-                  height: 1,
+              QuickAction(
+                icon: LucideIcons.lock,
+                label: 'Түгжих',
+                busy: v.sending == CarCommand.lock,
+                onTap: () => run.setLocked(v, true),
+              ),
+              QuickAction(
+                icon: LucideIcons.lockOpen,
+                label: 'Тайлах',
+                busy: v.sending == CarCommand.unlock,
+                onTap: () => run.setLocked(v, false),
+              ),
+              QuickAction(
+                icon: LucideIcons.volume2,
+                label: 'Дуут дохио',
+                onTap: () => run.siren(v),
+              ),
+              QuickAction(
+                icon: LucideIcons.mapPin,
+                label: 'Байршил',
+                onTap: () => ShellTabs.of(context).select(AppTab.track),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Хөдөлгүүр · Аккумулятор · Хаалга · Дотор.
+class _StatusGrid extends StatelessWidget {
+  const _StatusGrid({required this.state, required this.vehicle});
+  final AppState state;
+  final Vehicle vehicle;
+
+  @override
+  Widget build(BuildContext context) {
+    final v = vehicle;
+    final lastStart = state.events
+        .where(
+          (e) =>
+              e.vehicle == v &&
+              (e.type == EventType.start || e.type == EventType.manualStart),
+        )
+        .fold<DateTime?>(
+          null,
+          (t, e) => t == null || e.time.isAfter(t) ? e.time : t,
+        );
+    final (health, healthColor) = v.battery >= 12.4
+        ? ('Сайн', AppColors.green)
+        : v.battery >= 12.0
+        ? ('Анхаарах', AppColors.amber)
+        : ('Сул', AppColors.red);
+    String door(bool open) => open ? 'онгорхой' : 'хаалттай';
+    final bodyOpen = v.hoodOpen || v.trunkOpen;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: _StatTile(
+                  label: 'Хөдөлгүүр',
+                  icon: LucideIcons.carFront,
+                  value: v.engineOn ? 'Асаалттай' : 'Унтарсан',
+                  valueColor: v.engineOn ? AppColors.accent : null,
+                  sub: v.engineOn && v.engineEndsAt != null
+                      ? '${formatCountdown(v.engineRemaining)} үлдсэн'
+                      : lastStart != null
+                      ? 'Сүүлд ${two(lastStart.hour)}:${two(lastStart.minute)}-д'
+                      : v.subtitle,
                 ),
               ),
-              const SizedBox(width: 6),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 3),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _StatTile(
+                  label: 'Аккумулятор',
+                  icon: LucideIcons.batteryMedium,
+                  iconColor: healthColor,
+                  value: '${v.battery.toStringAsFixed(1)} V',
+                  sub: health,
+                  subColor: healthColor,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _StatTile(
+                  label: 'Хаалга',
+                  icon: v.doorsKnown && v.doorsOpen
+                      ? LucideIcons.doorOpen
+                      : LucideIcons.doorClosed,
+                  value: !v.doorsKnown
+                      ? (state.isRealCar(v)
+                            ? '—'
+                            : v.locked
+                            ? 'Түгжээтэй'
+                            : 'Түгжээгүй')
+                      : v.doorsOpen
+                      ? 'Онгорхой'
+                      : 'Хаалттай',
+                  valueColor: v.doorsKnown && v.doorsOpen
+                      ? AppColors.red
+                      : null,
+                  sub: v.hoodOpen == v.trunkOpen
+                      ? 'Капот, тээш ${door(v.hoodOpen)}'
+                      : 'Капот ${door(v.hoodOpen)}, тээш ${door(v.trunkOpen)}',
+                  subColor: bodyOpen ? AppColors.amber : null,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _StatTile(
+                  label: 'Дотор',
+                  icon: LucideIcons.thermometer,
+                  iconColor: AppColors.blue,
+                  value: state.temp(v.insideTemp),
+                  valueColor: AppColors.blue,
+                  sub: 'Машины доторх',
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatTile extends StatelessWidget {
+  const _StatTile({
+    required this.label,
+    required this.icon,
+    required this.value,
+    required this.sub,
+    this.iconColor = AppColors.muted,
+    this.valueColor,
+    this.subColor,
+  });
+  final String label;
+  final IconData icon;
+  final Color iconColor;
+  final String value;
+  final Color? valueColor;
+  final String sub;
+  final Color? subColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.stroke),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
                 child: Text(
-                  state.distanceUnit,
-                  style: const TextStyle(color: AppColors.muted),
+                  label,
+                  style: const TextStyle(
+                    color: AppColors.muted,
+                    fontSize: 11.5,
+                  ),
                 ),
               ),
+              Icon(icon, size: 15, color: iconColor),
             ],
           ),
-        );
-      case HomeSection.system:
-        final lowSim = v.simBalance < 1000;
-        return SectionCard(
-          title: s.label,
-          icon: Icons.memory,
-          stamp: v.updatedAt,
-          child: Column(
-            children: [
-              ValueRow(label: 'Модуль', value: v.module),
-              ValueRow(label: 'Програм хангамж', value: v.firmware),
-              ValueRow(label: 'Сүлжээний хүч', value: v.signal),
-              ValueRow(
-                label: 'SIM үлдэгдэл',
-                value: '${thousands(v.simBalance)}₮',
-                valueColor: lowSim ? AppColors.red : null,
-                showDivider: false,
-              ),
-            ],
+          const SizedBox(height: 6),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w700,
+              color: valueColor,
+            ),
           ),
-        );
+          const SizedBox(height: 2),
+          Text(
+            sub,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: subColor ?? AppColors.muted,
+              fontSize: 11.5,
+              fontWeight: subColor != null ? FontWeight.w600 : null,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+const _weekdayNames = [
+  'Даваа',
+  'Мягмар',
+  'Лхагва',
+  'Пүрэв',
+  'Баасан',
+  'Бямба',
+  'Ням',
+];
+
+/// When the next scheduled start happens, if any.
+(DateTime, StartSchedule)? nextScheduledStart(List<StartSchedule> list) {
+  final now = DateTime.now();
+  (DateTime, StartSchedule)? best;
+  for (final s in list) {
+    if (!s.enabled || s.days.isEmpty) continue;
+    for (var d = 0; d < 8; d++) {
+      final at = DateTime(
+        now.year,
+        now.month,
+        now.day + d,
+        s.time.hour,
+        s.time.minute,
+      );
+      if (!s.days.contains(at.weekday) || !at.isAfter(now)) continue;
+      if (best == null || at.isBefore(best.$1)) best = (at, s);
+      break;
     }
+  }
+  return best;
+}
+
+/// "Маргааш 07:30" / "Өнөөдөр 17:45" / "Баасан 07:30".
+String describeStartDay(DateTime at) {
+  final now = DateTime.now();
+  final days = DateTime(
+    at.year,
+    at.month,
+    at.day,
+  ).difference(DateTime(now.year, now.month, now.day)).inDays;
+  final day = switch (days) {
+    0 => 'Өнөөдөр',
+    1 => 'Маргааш',
+    _ => _weekdayNames[at.weekday - 1],
+  };
+  return '$day ${two(at.hour)}:${two(at.minute)}';
+}
+
+class _NextStartCard extends StatelessWidget {
+  const _NextStartCard({required this.state});
+  final AppState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final next = nextScheduledStart(state.schedules);
+    return InfoRowCard(
+      icon: LucideIcons.calendarClock,
+      label: 'Дараагийн асаалт',
+      value: next != null
+          ? '${describeStartDay(next.$1)} · ${next.$2.minutes} мин'
+          : state.coldStart
+          ? 'Хүйтэнд автоматаар · ${state.temp(state.coldStartThreshold)}'
+          : 'Хуваарь алга',
+      onTap: () =>
+          Navigator.of(context)
+              .push(MaterialPageRoute(builder: (_) => const SchedulesScreen())),
+    );
   }
 }
 
@@ -436,60 +882,31 @@ class AlarmSwitchCard extends StatelessWidget {
     final color = v.alarming
         ? AppColors.red
         : v.armed
-        ? AppColors.accent
+        ? AppColors.green
         : AppColors.muted;
-    return AppCard(
-      padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
-      child: Row(
-        children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: v.alarming
-                  ? AppColors.redSoft
-                  : v.armed
-                  ? AppColors.accentSoft
-                  : AppColors.background,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              v.armed ? Icons.shield : Icons.shield_outlined,
-              color: color,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Дохиолол',
-                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
-                ),
-                Text(
-                  v.alarming
-                      ? 'Ажиллаж байна!'
-                      : v.armed
-                      ? 'Хамгаалалтад байна'
-                      : 'Хамгаалалтгүй',
-                  style: TextStyle(color: color, fontSize: 13),
-                ),
-              ],
-            ),
-          ),
-          if (busy)
-            const Padding(
-              padding: EdgeInsets.all(14),
+    return InfoRowCard(
+      icon: v.armed ? LucideIcons.shieldCheck : LucideIcons.shieldOff,
+      iconColor: color,
+      iconBackground: v.alarming
+          ? AppColors.redSoft
+          : v.armed
+          ? AppColors.greenSoft
+          : AppColors.dark,
+      label: 'Дохиолол',
+      value: v.alarming
+          ? 'Ажиллаж байна!'
+          : v.armed
+          ? 'Хамгаалалтад байна'
+          : 'Хамгаалалтгүй',
+      trailing: busy
+          ? const Padding(
+              padding: EdgeInsets.all(12),
               child: SizedBox.square(
                 dimension: 20,
                 child: CircularProgressIndicator(strokeWidth: 2),
               ),
             )
-          else
-            Switch(value: v.armed, onChanged: (arm) => run.setArmed(v, arm)),
-        ],
-      ),
+          : Switch(value: v.armed, onChanged: (arm) => run.setArmed(v, arm)),
     );
   }
 }
@@ -514,15 +931,20 @@ class _Banner extends StatelessWidget {
   Widget build(BuildContext context) {
     return AppCard(
       color: background,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      borderColor: color.withValues(alpha: 0.25),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       child: Row(
         children: [
-          Icon(icon, color: color),
+          Icon(icon, color: color, size: 18),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
               text,
-              style: TextStyle(color: color, fontWeight: FontWeight.w600),
+              style: TextStyle(
+                color: color,
+                fontWeight: FontWeight.w600,
+                fontSize: 13,
+              ),
             ),
           ),
           if (action != null)
@@ -531,44 +953,6 @@ class _Banner extends StatelessWidget {
               child: Text(action!, style: TextStyle(color: color)),
             ),
         ],
-      ),
-    );
-  }
-}
-
-class _TempTile extends StatelessWidget {
-  const _TempTile({
-    required this.icon,
-    required this.label,
-    required this.value,
-  });
-  final IconData icon;
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        decoration: BoxDecoration(
-          color: AppColors.background,
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Column(
-          children: [
-            Icon(icon, color: AppColors.muted, size: 20),
-            const SizedBox(height: 6),
-            Text(
-              value,
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-            ),
-            Text(
-              label,
-              style: const TextStyle(color: AppColors.muted, fontSize: 12),
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -587,63 +971,25 @@ class _DriverChip extends StatelessWidget {
         children: [
           avatar,
           const SizedBox(height: 6),
-          Text(label, style: const TextStyle(fontSize: 13)),
+          Text(label, style: const TextStyle(fontSize: 12)),
         ],
       ),
     );
   }
 }
 
-/// Segmented voltage meter: red (weak) → amber → green (healthy).
-class BatteryBar extends StatelessWidget {
-  const BatteryBar({super.key, required this.voltage});
-  final double voltage;
-
-  static const _segments = 18;
-  static const _min = 11.0, _max = 14.4;
-
-  @override
-  Widget build(BuildContext context) {
-    final filled = (((voltage - _min) / (_max - _min)) * _segments)
-        .round()
-        .clamp(0, _segments);
-    return Row(
-      children: [
-        for (var i = 0; i < _segments; i++)
-          Expanded(
-            child: AnimatedContainer(
-              duration: kFast,
-              height: 22,
-              margin: const EdgeInsets.symmetric(horizontal: 1.5),
-              decoration: BoxDecoration(
-                color: i < filled
-                    ? (i < 6
-                          ? AppColors.red
-                          : i < 10
-                          ? AppColors.amber
-                          : AppColors.accent)
-                    : AppColors.background,
-                borderRadius: BorderRadius.circular(3),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
+/// App name in pushed screens' app bars.
 class AppTitle extends StatelessWidget {
   const AppTitle({super.key});
 
   @override
   Widget build(BuildContext context) {
     return const Text(
-      'asaaltv2',
+      'Асаалт',
       style: TextStyle(
         color: AppColors.accent,
         fontWeight: FontWeight.w800,
         fontSize: 20,
-        letterSpacing: 0.5,
       ),
     );
   }
@@ -655,7 +1001,7 @@ class SwitchVehicleButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return IconButton(
-      icon: const Icon(Icons.swap_horiz),
+      icon: const Icon(LucideIcons.arrowLeftRight, size: 20),
       tooltip: 'Машин солих',
       onPressed: () => Navigator.of(context).push(
         MaterialPageRoute(builder: (_) => const VehiclesScreen(pickOnly: true)),

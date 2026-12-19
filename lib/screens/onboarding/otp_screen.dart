@@ -7,6 +7,8 @@ import '../../main.dart';
 import '../../app_state.dart';
 import '../../auth/auth_service.dart';
 import '../../theme.dart';
+import '../../widgets/common.dart';
+import 'phone_screen.dart';
 
 /// Step 2: enter the 6-digit SMS code. With Firebase set up the code is
 /// checked for real; without it (no [AppState.auth]) any code is accepted.
@@ -108,98 +110,140 @@ class _OtpScreenState extends State<OtpScreen> {
   @override
   Widget build(BuildContext context) {
     final code = _controller.text;
+    final p = widget.phone;
+    final pretty = p.length == 8 ? '${p.substring(0, 4)} ${p.substring(4)}' : p;
     return Scaffold(
-      appBar: AppBar(),
-      body: GestureDetector(
-        onTap: () => _focus.requestFocus(),
-        child: Padding(
-          padding: const EdgeInsets.all(24),
+      body: SafeArea(
+        child: GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onTap: () => _focus.requestFocus(),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'Баталгаажуулах код',
-                style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                '+976 ${widget.phone} дугаарт илгээсэн 6 оронтой кодыг оруулна уу.',
-                style: const TextStyle(color: AppColors.muted, fontSize: 15),
-              ),
-              const SizedBox(height: 32),
-              Stack(
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      for (var i = 0; i < _length; i++)
-                        _Digit(
-                          value: i < code.length ? code[i] : '',
-                          active: i == code.length,
+              const StepHeader(step: 2),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+                  children: [
+                    Text('Кодоо оруулна уу', style: AppText.h1),
+                    const SizedBox(height: 8),
+                    Text.rich(
+                      TextSpan(
+                        style: const TextStyle(
+                          color: AppColors.muted,
+                          fontSize: 14,
                         ),
-                    ],
-                  ),
-                  Positioned.fill(
-                    child: Opacity(
-                      opacity: 0,
-                      child: TextField(
-                        controller: _controller,
-                        focusNode: _focus,
-                        autofocus: true,
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [
-                          FilteringTextInputFormatter.digitsOnly,
-                          LengthLimitingTextInputFormatter(_length),
+                        children: [
+                          TextSpan(
+                            text: '+976 $pretty',
+                            style: const TextStyle(
+                              color: AppColors.text,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const TextSpan(
+                            text: ' дугаарт илгээсэн кодыг оруулна уу.',
+                          ),
                         ],
-                        onChanged: (v) {
-                          setState(() {
-                            if (v.isNotEmpty) _error = null;
-                          });
-                          _submit(v);
-                        },
                       ),
                     ),
-                  ),
-                ],
-              ),
-              if (_error != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Text(
-                    _error!,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: AppColors.red, fontSize: 13),
-                  ),
-                ),
-              const SizedBox(height: 24),
-              Center(
-                child: _resendIn > 0
-                    ? Text(
-                        'Дахин илгээх ($_resendIn)',
-                        style: const TextStyle(color: AppColors.muted),
-                      )
-                    : TextButton(
-                        onPressed: _resend,
-                        child: const Text('Кодыг дахин илгээх'),
+                    const SizedBox(height: 26),
+                    Stack(
+                      children: [
+                        Row(
+                          children: [
+                            for (var i = 0; i < _length; i++) ...[
+                              if (i > 0) const SizedBox(width: 8),
+                              Expanded(
+                                child: _Digit(
+                                  value: i < code.length ? code[i] : '',
+                                  active:
+                                      i == code.length ||
+                                      (i == _length - 1 &&
+                                          code.length == _length),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        Positioned.fill(
+                          child: Opacity(
+                            opacity: 0,
+                            child: TextField(
+                              controller: _controller,
+                              focusNode: _focus,
+                              autofocus: true,
+                              keyboardType: TextInputType.number,
+                              autofillHints: const [AutofillHints.oneTimeCode],
+                              inputFormatters: [
+                                FilteringTextInputFormatter.digitsOnly,
+                                LengthLimitingTextInputFormatter(_length),
+                              ],
+                              onChanged: (v) {
+                                setState(() {
+                                  if (v.isNotEmpty) _error = null;
+                                });
+                                _submit(v);
+                              },
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (_error != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Text(
+                          _error!,
+                          style: const TextStyle(
+                            color: AppColors.red,
+                            fontSize: 13,
+                          ),
+                        ),
                       ),
-              ),
-              const Spacer(),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                  ),
-                  onPressed: code.length == _length && !_busy
-                      ? () => _submit(code)
-                      : null,
-                  child: _busy
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Text('Баталгаажуулах'),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Код ирээгүй юу?',
+                            style: TextStyle(
+                              color: AppColors.muted,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        ),
+                        _resendIn > 0
+                            ? Text(
+                                'Дахин илгээх · 0:${two(_resendIn)}',
+                                style: const TextStyle(
+                                  color: AppColors.text,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              )
+                            : GestureDetector(
+                                onTap: _resend,
+                                child: const Text(
+                                  'Дахин илгээх',
+                                  style: TextStyle(
+                                    color: AppColors.accent,
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                      ],
+                    ),
+                    const SizedBox(height: 22),
+                    GradientButton(
+                      label: 'Баталгаажуулах',
+                      busy: _busy,
+                      onPressed: code.length == _length && !_busy
+                          ? () => _submit(code)
+                          : null,
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -219,21 +263,22 @@ class _Digit extends StatelessWidget {
   Widget build(BuildContext context) {
     return AnimatedContainer(
       duration: kFast,
-      width: 48,
-      height: 58,
+      height: 54,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: AppColors.card,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: active ? AppColors.accent : AppColors.divider,
-          width: active ? 2 : 1,
+          color: active ? AppColors.accent : AppColors.stroke,
+          width: active ? 1.5 : 1,
         ),
       ),
-      child: Text(
-        value,
-        style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
-      ),
+      child: value.isEmpty && active
+          ? Container(width: 2, height: 22, color: AppColors.accent)
+          : Text(
+              value,
+              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+            ),
     );
   }
 }

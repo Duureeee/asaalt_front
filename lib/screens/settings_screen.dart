@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../app_state.dart';
 import '../auth/auth_service.dart';
@@ -51,39 +52,12 @@ class SettingsScreen extends StatelessWidget {
     });
   }
 
-  Future<void> _signOut(BuildContext context, AuthService auth) async {
-    final yes = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Гарах уу?'),
-        content: const Text('Дахин нэвтрэхэд утсанд тань код ирнэ.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Болих'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Гарах'),
-          ),
-        ],
-      ),
-    );
-    if (yes != true) return;
-    await auth.signOut();
-    if (!context.mounted) return;
-    Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => const WelcomeScreen()),
-      (_) => false,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final auth = state.auth;
     return Scaffold(
-      appBar: AppBar(title: const Text('Тохиргоо')),
+      appBar: AppBar(title: const Text('Аппын тохиргоо')),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 24),
         children: [
@@ -109,12 +83,12 @@ class SettingsScreen extends StatelessWidget {
                     segments: const [
                       ButtonSegment(
                         value: StartGesture.hold,
-                        icon: Icon(Icons.touch_app_outlined),
+                        icon: Icon(LucideIcons.pointer),
                         label: Text('2 сек дарах'),
                       ),
                       ButtonSegment(
                         value: StartGesture.slide,
-                        icon: Icon(Icons.swipe_right_outlined),
+                        icon: Icon(LucideIcons.chevronsRight),
                         label: Text('Гулсуулах'),
                       ),
                     ],
@@ -129,7 +103,7 @@ class SettingsScreen extends StatelessWidget {
           GroupCard(
             children: [
               ToggleTile(
-                icon: Icons.check_circle_outline,
+                icon: LucideIcons.circleCheck,
                 title: 'Командын баталгаажуулалт',
                 subtitle: 'Илгээхээс өмнө асуух',
                 value: state.commandConfirmation,
@@ -137,7 +111,7 @@ class SettingsScreen extends StatelessWidget {
                     state.update(() => state.commandConfirmation = v),
               ),
               ToggleTile(
-                icon: Icons.volume_up_outlined,
+                icon: LucideIcons.volume2,
                 title: 'Дуут баталгаа',
                 subtitle: 'Амжилттай болоход дуугарах',
                 value: state.audibleConfirmation,
@@ -145,7 +119,7 @@ class SettingsScreen extends StatelessWidget {
                     state.update(() => state.audibleConfirmation = v),
               ),
               ToggleTile(
-                icon: Icons.vibration,
+                icon: LucideIcons.vibrate,
                 title: 'Чичиргээт баталгаа',
                 subtitle: 'Амжилттай болоход чичрэх',
                 value: state.vibrationConfirmation,
@@ -158,14 +132,14 @@ class SettingsScreen extends StatelessWidget {
           GroupCard(
             children: [
               ToggleTile(
-                icon: Icons.sync,
+                icon: LucideIcons.refreshCw,
                 title: 'Автоматаар шинэчлэх',
                 subtitle: 'Апп нээхэд төлөвийг шинэчлэх',
                 value: state.autoRefresh,
                 onChanged: (v) => state.update(() => state.autoRefresh = v),
               ),
               ValueTile(
-                icon: Icons.straighten,
+                icon: LucideIcons.ruler,
                 label: 'Хэмжих нэгж',
                 value: state.metric ? 'км, °C' : 'миль, °F',
                 onTap: () => state.update(() => state.metric = !state.metric),
@@ -176,12 +150,12 @@ class SettingsScreen extends StatelessWidget {
           GroupCard(
             children: [
               NavTile(
-                icon: Icons.password,
+                icon: LucideIcons.keyRound,
                 title: 'Нууц үг солих',
                 onTap: () => _changePassword(context),
               ),
               ToggleTile(
-                icon: Icons.fingerprint,
+                icon: LucideIcons.fingerprint,
                 title: 'Царай / хурууны хээ',
                 subtitle: 'Апп нээхэд шаардах',
                 value: state.requireBiometrics,
@@ -190,17 +164,18 @@ class SettingsScreen extends StatelessWidget {
               ),
               if (auth != null && auth.signedIn)
                 NavTile(
-                  icon: Icons.logout,
+                  icon: LucideIcons.logOut,
+                  color: AppColors.red,
                   title: 'Гарах',
                   subtitle: prettyPhone(auth.phone ?? ''),
-                  onTap: () => _signOut(context, auth),
+                  onTap: () => confirmSignOut(context, auth),
                 ),
             ],
           ),
           const Padding(
             padding: EdgeInsets.all(20),
             child: Text(
-              'Аппын хувилбар 1.0.0 (1)',
+              'Асаалт · 1.0.0 (1)',
               textAlign: TextAlign.center,
               style: TextStyle(color: AppColors.muted, fontSize: 12),
             ),
@@ -209,4 +184,32 @@ class SettingsScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Asks, then signs out and goes back to the welcome screen.
+Future<void> confirmSignOut(BuildContext context, AuthService auth) async {
+  final yes = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Гарах уу?'),
+      content: const Text('Дахин нэвтрэхэд утсанд тань код ирнэ.'),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text('Болих'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(ctx, true),
+          child: const Text('Гарах'),
+        ),
+      ],
+    ),
+  );
+  if (yes != true) return;
+  await auth.signOut();
+  if (!context.mounted) return;
+  Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
+    MaterialPageRoute(builder: (_) => const WelcomeScreen()),
+    (_) => false,
+  );
 }

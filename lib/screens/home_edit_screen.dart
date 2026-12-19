@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+
 import '../app_state.dart';
 import '../theme.dart';
+import '../widgets/common.dart';
+import 'home_screen.dart';
 
 /// Reorder or hide the Home cards. Changes apply only on "Хадгалах".
 class HomeEditScreen extends StatefulWidget {
@@ -12,14 +16,23 @@ class HomeEditScreen extends StatefulWidget {
 }
 
 class _HomeEditScreenState extends State<HomeEditScreen> {
+  /// Only the cards the home screen can still show; the rest keep their
+  /// saved place and visibility.
   late List<HomeSection> _order;
+  late List<HomeSection> _fixed;
   late Set<HomeSection> _hidden;
 
   @override
   void initState() {
     super.initState();
     final state = AppScope.read(context);
-    _order = List.of(state.sectionOrder);
+    _order = state.sectionOrder.where(kEditableHomeSections.contains).toList();
+    for (final s in kEditableHomeSections) {
+      if (!_order.contains(s)) _order.add(s);
+    }
+    _fixed = state.sectionOrder
+        .where((s) => !kEditableHomeSections.contains(s))
+        .toList();
     _hidden = Set.of(state.hiddenSections);
   }
 
@@ -27,7 +40,7 @@ class _HomeEditScreenState extends State<HomeEditScreen> {
     final state = AppScope.read(context);
     state.update(
       () => state
-        ..sectionOrder = _order
+        ..sectionOrder = [..._order, ..._fixed]
         ..hiddenSections = _hidden,
     );
     Navigator.pop(context);
@@ -42,7 +55,7 @@ class _HomeEditScreenState extends State<HomeEditScreen> {
           const Padding(
             padding: EdgeInsets.fromLTRB(28, 4, 28, 12),
             child: Text(
-              'Чирж байрлалыг өөрчилнө. Нүдний тэмдгээр харуулах эсвэл нуух.',
+              'Нүүрний доод хэсгийн картууд. Чирж байрлалыг өөрчилнө, нүдний тэмдгээр харуулах эсвэл нуух.',
               style: TextStyle(color: AppColors.muted, fontSize: 13),
             ),
           ),
@@ -64,23 +77,14 @@ class _HomeEditScreenState extends State<HomeEditScreen> {
               child: Row(
                 children: [
                   Expanded(
-                    child: OutlinedButton(
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
+                    child: SoftButton(
+                      label: 'Болих',
                       onPressed: () => Navigator.pop(context),
-                      child: const Text('Болих'),
                     ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: FilledButton(
-                      onPressed: _save,
-                      child: const Text('Хадгалах'),
-                    ),
+                    child: GradientButton(label: 'Хадгалах', onPressed: _save),
                   ),
                 ],
               ),
@@ -109,9 +113,7 @@ class _HomeEditScreenState extends State<HomeEditScreen> {
                 onPressed: () =>
                     setState(() => hidden ? _hidden.remove(s) : _hidden.add(s)),
                 icon: Icon(
-                  hidden
-                      ? Icons.visibility_off_outlined
-                      : Icons.visibility_outlined,
+                  hidden ? LucideIcons.eyeOff : LucideIcons.eye,
                   color: hidden ? AppColors.muted : AppColors.accent,
                 ),
               ),
@@ -129,7 +131,7 @@ class _HomeEditScreenState extends State<HomeEditScreen> {
                 index: index,
                 child: const Padding(
                   padding: EdgeInsets.all(16),
-                  child: Icon(Icons.drag_indicator, color: AppColors.muted),
+                  child: Icon(LucideIcons.gripVertical, color: AppColors.muted),
                 ),
               ),
             ],

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../app_state.dart';
 import '../theme.dart';
@@ -39,91 +40,259 @@ class _SharingScreenState extends State<SharingScreen> {
     });
   }
 
+  static Widget _roleBadge(DriverRole role) {
+    final owner = role == DriverRole.owner;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: owner ? AppColors.accentSoft : AppColors.dark,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: owner
+              ? AppColors.accent.withValues(alpha: 0.35)
+              : AppColors.stroke,
+        ),
+      ),
+      child: Text(
+        switch (role) {
+          DriverRole.owner => 'Эзэмшигч',
+          DriverRole.family => 'Гэр бүл',
+          DriverRole.guest => 'Зочин',
+        },
+        style: TextStyle(
+          color: owner ? AppColors.accent : AppColors.text,
+          fontSize: 11.5,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
+    final v = state.vehicle;
+    final count = state.realCarsOnly
+        ? v.members.length.clamp(1, 999)
+        : state.drivers.length;
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Хуваалцах'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.add),
-            tooltip: 'Жолооч нэмэх',
-            onPressed: () => showAddDriverSheet(context),
-          ),
-        ],
-      ),
-      body: RefreshIndicator(
-        onRefresh: state.refreshMembers,
-        child: ListView(
+      body: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Signed in: who really has access to each car (from the database).
-            if (state.realCarsOnly)
-              for (final v in state.vehicles) _CarAccess(vehicle: v),
-            if (!state.realCarsOnly) ...[
-              const GroupLabel('ЖОЛООЧИД'),
-              GroupCard(
-                children: [
-                  for (final d in state.drivers)
-                    InkWell(
-                      onTap: d.isMe
-                          ? null
-                          : () => showAddDriverSheet(context, existing: d),
+            const ScreenHeader(title: 'Хуваалцах'),
+            Expanded(
+              child: RefreshIndicator(
+                onRefresh: state.refreshMembers,
+                child: ListView(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  children: [
+                    _CarBanner(vehicle: v, drivers: count),
+                    // Signed in: who really has access to each car (from the
+                    // database).
+                    if (state.realCarsOnly)
+                      for (final car in state.vehicles)
+                        _CarAccess(vehicle: car),
+                    if (!state.realCarsOnly) ...[
+                      const GroupLabel('Жолоочид'),
+                      GroupCard(
+                        children: [
+                          for (final d in state.drivers)
+                            InkWell(
+                              onTap: d.isMe
+                                  ? null
+                                  : () => showAddDriverSheet(
+                                      context,
+                                      existing: d,
+                                    ),
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  14,
+                                  12,
+                                  12,
+                                  12,
+                                ),
+                                child: Row(
+                                  children: [
+                                    PersonAvatar(driver: d, size: 40),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            d.isMe ? '${d.name} (Та)' : d.name,
+                                            style: const TextStyle(
+                                              fontSize: 14.5,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            d.role == DriverRole.guest
+                                                ? '1 өдрийн түр эрх'
+                                                : d.contact,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              color: d.role == DriverRole.guest
+                                                  ? AppColors.amber
+                                                  : AppColors.muted,
+                                              fontSize: 12,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    _roleBadge(d.role),
+                                  ],
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                    const AppCard(
+                      padding: EdgeInsets.fromLTRB(14, 12, 14, 12),
                       child: Column(
                         children: [
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
-                            child: Row(
-                              children: [
-                                PersonAvatar(driver: d, size: 50),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        d.name,
-                                        style: const TextStyle(
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                      Text(d.contact),
-                                      Text(
-                                        d.role.label,
-                                        style: const TextStyle(
-                                          color: AppColors.muted,
-                                          fontSize: 12,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                if (!d.isMe)
-                                  const Icon(
-                                    Icons.chevron_right,
-                                    color: AppColors.muted,
-                                  ),
-                              ],
-                            ),
+                          _RoleNote(
+                            icon: LucideIcons.users,
+                            role: 'Гэр бүл',
+                            text: 'асаах, унтраах, түгжих, тайлах',
+                          ),
+                          SizedBox(height: 10),
+                          _RoleNote(
+                            icon: LucideIcons.clock,
+                            role: 'Зочин',
+                            text: '1 өдрийн түр эрх, дараа нь автоматаар хаагдана',
                           ),
                         ],
                       ),
                     ),
-                ],
-              ),
-              const Padding(
-                padding: EdgeInsets.fromLTRB(28, 4, 28, 0),
-                child: Text(
-                  'Гэр бүл: асаах, унтраах, түгжих, тайлах. Зочин: 1 өдрийн түр эрх.',
-                  style: TextStyle(color: AppColors.muted, fontSize: 12),
+                  ],
                 ),
               ),
-            ],
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              child: GradientButton(
+                label: 'Жолооч урих',
+                icon: LucideIcons.plus,
+                onPressed: () => showAddDriverSheet(context),
+              ),
+            ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// "Prius · 8831 / 3 жолооч эрхтэй" with the car's photo.
+class _CarBanner extends StatelessWidget {
+  const _CarBanner({required this.vehicle, required this.drivers});
+  final Vehicle vehicle;
+  final int drivers;
+
+  @override
+  Widget build(BuildContext context) {
+    final v = vehicle;
+    final photo = v.photo;
+    final fallback = Align(
+      alignment: const Alignment(1.6, 0),
+      child: Opacity(
+        opacity: 0.6,
+        child: RotatedBox(
+          quarterTurns: 1,
+          child: Image.asset('assets/car_top.png', height: 150),
+        ),
+      ),
+    );
+    return AppCard(
+      padding: EdgeInsets.zero,
+      child: SizedBox(
+        height: 74,
+        child: Stack(
+          children: [
+            Positioned(
+              top: 0,
+              bottom: 0,
+              right: 0,
+              width: 180,
+              child: ShaderMask(
+                shaderCallback: (r) => const LinearGradient(
+                  colors: [Colors.transparent, Colors.white],
+                  stops: [0, 0.45],
+                ).createShader(r),
+                blendMode: BlendMode.dstIn,
+                child: photo != null
+                    ? Image.memory(photo, fit: BoxFit.cover)
+                    : PhotoBackdrop(
+                        asset: 'assets/car.jpg',
+                        fallback: fallback,
+                      ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    v.deviceId == null ? v.name : '${v.name} · ${v.deviceId}',
+                    style: AppText.h3,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '$drivers жолооч эрхтэй',
+                    style: const TextStyle(
+                      color: AppColors.muted,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RoleNote extends StatelessWidget {
+  const _RoleNote({required this.icon, required this.role, required this.text});
+  final IconData icon;
+  final String role;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 16, color: AppColors.muted),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text.rich(
+            TextSpan(
+              style: const TextStyle(color: AppColors.muted, fontSize: 12.5),
+              children: [
+                TextSpan(
+                  text: role,
+                  style: const TextStyle(
+                    color: AppColors.text,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                TextSpan(text: ' — $text'),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -174,7 +343,7 @@ class _CarAccess extends StatelessWidget {
           TextButton(
             onPressed: () {
               Clipboard.setData(ClipboardData(text: code));
-              showToast(ctx, 'Хууллаа', icon: Icons.copy);
+              showToast(ctx, 'Хууллаа', icon: LucideIcons.copy);
             },
             child: const Text('Хуулах'),
           ),
@@ -223,23 +392,23 @@ class _CarAccess extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        GroupLabel(v.name.toUpperCase()),
+        GroupLabel(v.name),
         GroupCard(
           children: [
             ListTile(
-              leading: const Icon(Icons.verified_user_outlined),
+              leading: const Icon(LucideIcons.shieldCheck, size: 19),
               title: Text(mine ? 'Та (эзэмшигч)' : 'Эзэмшигч'),
               subtitle: mine ? null : const Text('Танд хуваалцсан машин'),
             ),
             for (final e in others.entries)
               ListTile(
-                leading: const Icon(Icons.person_outline),
+                leading: const Icon(LucideIcons.userRound, size: 19),
                 title: Text(e.value.isEmpty ? 'Нэргүй хэрэглэгч' : e.value),
                 trailing: mine
                     ? IconButton(
                         tooltip: 'Эрхийг хасах',
                         icon: const Icon(
-                          Icons.person_remove_outlined,
+                          LucideIcons.userMinus,
                           color: AppColors.red,
                         ),
                         onPressed: () => _confirm(
@@ -253,13 +422,21 @@ class _CarAccess extends StatelessWidget {
               ),
             if (mine)
               ListTile(
-                leading: const Icon(Icons.group_add, color: AppColors.accent),
+                leading: const Icon(
+                  LucideIcons.userPlus,
+                  color: AppColors.accent,
+                  size: 19,
+                ),
                 title: const Text('Урилгын код үүсгэх'),
                 onTap: () => _invite(context),
               )
             else
               ListTile(
-                leading: const Icon(Icons.logout, color: AppColors.red),
+                leading: const Icon(
+                  LucideIcons.logOut,
+                  color: AppColors.red,
+                  size: 19,
+                ),
                 title: const Text('Энэ машинаас гарах'),
                 onTap: () => _confirm(
                   context,
@@ -357,21 +534,8 @@ class _DriverSheetState extends State<_DriverSheet> {
             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 12),
-          TextField(
-            controller: name,
-            decoration: const InputDecoration(
-              labelText: 'Нэр',
-              border: UnderlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: 8),
-          TextField(
-            controller: contact,
-            decoration: const InputDecoration(
-              labelText: 'И-мэйл эсвэл утас',
-              border: UnderlineInputBorder(),
-            ),
-          ),
+          UnderlineField(controller: name, hint: 'Нэр'),
+          UnderlineField(controller: contact, hint: 'И-мэйл эсвэл утас'),
           const SizedBox(height: 16),
           const Text('Эрх', style: TextStyle(color: AppColors.muted)),
           const SizedBox(height: 6),
@@ -407,14 +571,14 @@ class _DriverSheetState extends State<_DriverSheet> {
                   ),
                 ),
               const Spacer(),
-              FilledButton(
-                onPressed: _busy ? null : _save,
-                child: _busy
-                    ? const SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : Text(editing ? 'Хадгалах' : 'Урих'),
+              SizedBox(
+                width: 150,
+                child: GradientButton(
+                  label: editing ? 'Хадгалах' : 'Урих',
+                  height: 48,
+                  busy: _busy,
+                  onPressed: _save,
+                ),
               ),
             ],
           ),

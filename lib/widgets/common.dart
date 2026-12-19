@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart' hide Path;
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../app_state.dart';
 import '../theme.dart';
@@ -28,23 +29,23 @@ void showToast(BuildContext context, String message, {IconData? icon}) {
 }
 
 IconData eventIcon(EventType t) => switch (t) {
-  EventType.report => Icons.description_outlined,
-  EventType.start => Icons.power_settings_new,
-  EventType.stop => Icons.power_off_outlined,
-  EventType.autoStop => Icons.timer_off_outlined,
-  EventType.safetyStop => Icons.gpp_maybe_outlined,
-  EventType.doorsOpened => Icons.sensor_door_outlined,
-  EventType.armed => Icons.shield_outlined,
-  EventType.disarmed => Icons.remove_moderator_outlined,
-  EventType.manualStart => Icons.key_outlined,
-  EventType.manualStop => Icons.key_off_outlined,
-  EventType.lock => Icons.lock_outline,
-  EventType.unlock => Icons.lock_open_outlined,
-  EventType.alarm => Icons.notifications_active_outlined,
-  EventType.lowBattery => Icons.battery_alert_outlined,
-  EventType.siren => Icons.campaign_outlined,
-  EventType.lights => Icons.highlight_outlined,
-  EventType.heater => Icons.local_fire_department_outlined,
+  EventType.report => LucideIcons.fileText,
+  EventType.start => LucideIcons.power,
+  EventType.stop => LucideIcons.powerOff,
+  EventType.autoStop => LucideIcons.timerOff,
+  EventType.safetyStop => LucideIcons.shieldAlert,
+  EventType.doorsOpened => LucideIcons.doorOpen,
+  EventType.armed => LucideIcons.shieldCheck,
+  EventType.disarmed => LucideIcons.shieldOff,
+  EventType.manualStart => LucideIcons.keyRound,
+  EventType.manualStop => LucideIcons.keyRound,
+  EventType.lock => LucideIcons.lock,
+  EventType.unlock => LucideIcons.lockOpen,
+  EventType.alarm => LucideIcons.siren,
+  EventType.lowBattery => LucideIcons.batteryLow,
+  EventType.siren => LucideIcons.volume2,
+  EventType.lights => LucideIcons.lightbulb,
+  EventType.heater => LucideIcons.flame,
 };
 
 (Color, Color) eventColors(EventType t) => switch (t) {
@@ -54,7 +55,9 @@ IconData eventIcon(EventType t) => switch (t) {
   EventType.safetyStop => (AppColors.amber, AppColors.amberSoft),
   EventType.start ||
   EventType.heater => (AppColors.accent, AppColors.accentSoft),
-  EventType.report => (AppColors.muted, AppColors.background),
+  EventType.report ||
+  EventType.lock ||
+  EventType.unlock => (AppColors.text, AppColors.dark),
   _ => (AppColors.blue, AppColors.blueSoft),
 };
 
@@ -77,23 +80,18 @@ class VehicleAvatar extends StatelessWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            Color.lerp(vehicle.color, Colors.white, 0.35)!,
+            Color.lerp(vehicle.color, Colors.white, 0.25)!,
             vehicle.color,
           ],
         ),
         image: photo == null
             ? null
             : DecorationImage(image: MemoryImage(photo), fit: BoxFit.cover),
-        border: Border.all(color: Colors.white, width: size > 40 ? 2 : 1),
-        boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 4)],
+        border: Border.all(color: AppColors.stroke, width: 1),
       ),
       child: photo != null
           ? null
-          : Icon(
-              Icons.directions_car_filled,
-              color: Colors.white,
-              size: size * 0.55,
-            ),
+          : Icon(LucideIcons.carFront, color: Colors.white, size: size * 0.5),
     );
   }
 }
@@ -107,20 +105,20 @@ class PersonAvatar extends StatelessWidget {
   Widget build(BuildContext context) {
     return CircleAvatar(
       radius: size / 2,
-      backgroundColor: driver.color,
+      backgroundColor: driver.isMe ? AppColors.violet : driver.color,
       child: Text(
-        driver.initials,
+        driver.initials.isEmpty ? '?' : driver.initials.characters.first,
         style: TextStyle(
           color: Colors.white,
-          fontWeight: FontWeight.w600,
-          fontSize: size * 0.36,
+          fontWeight: FontWeight.w700,
+          fontSize: size * 0.4,
         ),
       ),
     );
   }
 }
 
-/// Avatar with the small green pencil badge used on profile screens.
+/// Avatar with the small orange pencil badge used on profile screens.
 class EditableAvatar extends StatelessWidget {
   const EditableAvatar({super.key, required this.child, required this.onEdit});
   final Widget child;
@@ -142,9 +140,13 @@ class EditableAvatar extends StatelessWidget {
               decoration: BoxDecoration(
                 color: AppColors.accent,
                 shape: BoxShape.circle,
-                border: Border.all(color: Colors.white, width: 2),
+                border: Border.all(color: AppColors.background, width: 2),
               ),
-              child: const Icon(Icons.edit, size: 14, color: Colors.white),
+              child: const Icon(
+                LucideIcons.pencil,
+                size: 13,
+                color: AppColors.onAccent,
+              ),
             ),
           ),
         ),
@@ -153,45 +155,41 @@ class EditableAvatar extends StatelessWidget {
   }
 }
 
-/// White rounded surface used for every card in the app.
+/// Dark rounded surface with a hairline outline, used for every card.
 class AppCard extends StatelessWidget {
   const AppCard({
     super.key,
     required this.child,
     this.padding = const EdgeInsets.all(16),
-    this.margin = const EdgeInsets.fromLTRB(12, 0, 12, 12),
+    this.margin = const EdgeInsets.fromLTRB(16, 0, 16, 12),
     this.onTap,
     this.color = AppColors.card,
+    this.borderColor = AppColors.stroke,
+    this.radius = kRadius,
   });
   final Widget child;
   final EdgeInsetsGeometry padding;
   final EdgeInsetsGeometry margin;
   final VoidCallback? onTap;
   final Color color;
+  final Color borderColor;
+  final double radius;
 
   @override
   Widget build(BuildContext context) {
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(radius),
+      side: BorderSide(color: borderColor),
+    );
     return Padding(
       padding: margin,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(kRadius),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x0F16181B),
-              blurRadius: 18,
-              offset: Offset(0, 6),
-            ),
-          ],
-        ),
-        child: Material(
-          color: color,
-          borderRadius: BorderRadius.circular(kRadius),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            child: Padding(padding: padding, child: child),
-          ),
+      child: Material(
+        color: color,
+        shape: shape,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(padding: padding, child: child),
         ),
       ),
     );
@@ -223,18 +221,10 @@ class SectionCard extends StatelessWidget {
           Row(
             children: [
               if (icon != null) ...[
-                Icon(icon, size: 18, color: AppColors.muted),
+                Icon(icon, size: 16, color: AppColors.muted),
                 const SizedBox(width: 6),
               ],
-              Text(
-                title,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 13,
-                  color: AppColors.muted,
-                  letterSpacing: 0.4,
-                ),
-              ),
+              Text(title, style: AppText.label),
               const Spacer(),
               ?action,
               if (stamp != null)
@@ -264,7 +254,7 @@ class GroupCard extends StatelessWidget {
       child: Column(
         children: [
           for (var i = 0; i < children.length; i++) ...[
-            if (i > 0) const Divider(indent: 16),
+            if (i > 0) const Divider(indent: 16, endIndent: 16),
             children[i],
           ],
         ],
@@ -281,19 +271,29 @@ class GroupLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(28, 12, 28, 8),
-      child: Text(
-        text,
-        style: const TextStyle(
-          color: AppColors.muted,
-          fontWeight: FontWeight.w700,
-          fontSize: 12,
-          letterSpacing: 0.5,
-        ),
-      ),
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
+      child: Text(text.toUpperCase(), style: AppText.label),
     );
   }
 }
+
+/// Settings-row leading icon: a plain outline icon, as in the design.
+class _RowIcon extends StatelessWidget {
+  const _RowIcon(this.icon);
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(right: 12),
+    child: Icon(icon, size: 19, color: AppColors.text),
+  );
+}
+
+const _chevron = Icon(
+  LucideIcons.chevronRight,
+  size: 18,
+  color: AppColors.muted,
+);
 
 class ToggleTile extends StatelessWidget {
   const ToggleTile({
@@ -315,21 +315,15 @@ class ToggleTile extends StatelessWidget {
     return InkWell(
       onTap: () => onChanged(!value),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
+        padding: const EdgeInsets.fromLTRB(16, 10, 10, 10),
         child: Row(
           children: [
-            if (icon != null) ...[TileIcon(icon!), const SizedBox(width: 12)],
+            if (icon != null) _RowIcon(icon!),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
+                  Text(title, style: AppText.body),
                   if (subtitle != null) ...[
                     const SizedBox(height: 2),
                     Text(
@@ -370,14 +364,16 @@ class ValueTile extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 10, 14),
+        padding: const EdgeInsets.fromLTRB(16, 15, 12, 15),
         child: Row(
           children: [
-            if (icon != null) ...[TileIcon(icon!), const SizedBox(width: 12)],
-            Expanded(child: Text(label, style: const TextStyle(fontSize: 15))),
-            Text(value, style: const TextStyle(color: AppColors.muted)),
-            if (onTap != null)
-              const Icon(Icons.chevron_right, color: AppColors.muted),
+            if (icon != null) _RowIcon(icon!),
+            Expanded(child: Text(label, style: AppText.body)),
+            Text(
+              value,
+              style: const TextStyle(color: AppColors.muted, fontSize: 13),
+            ),
+            if (onTap != null) ...[const SizedBox(width: 6), _chevron],
           ],
         ),
       ),
@@ -392,21 +388,23 @@ class TileIcon extends StatelessWidget {
     super.key,
     this.color = AppColors.accent,
     this.background = AppColors.accentSoft,
+    this.size = 36,
   });
   final IconData icon;
   final Color color;
   final Color background;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 36,
-      height: 36,
+      width: size,
+      height: size,
       decoration: BoxDecoration(
         color: background,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(size * 0.3),
       ),
-      child: Icon(icon, color: color, size: 20),
+      child: Icon(icon, color: color, size: size * 0.5),
     );
   }
 }
@@ -441,11 +439,9 @@ class ValueRow extends StatelessWidget {
               children: [
                 Text(
                   upperLabel ? label.toUpperCase() : label,
-                  style: TextStyle(
-                    color: AppColors.muted,
-                    fontSize: upperLabel ? 12 : 14,
-                    letterSpacing: upperLabel ? 0.4 : 0,
-                  ),
+                  style: upperLabel
+                      ? AppText.label
+                      : const TextStyle(color: AppColors.muted, fontSize: 14),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -455,7 +451,7 @@ class ValueRow extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 15,
                       color: valueColor,
-                      fontWeight: valueColor != null ? FontWeight.w600 : null,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
@@ -503,7 +499,7 @@ class FieldRow extends StatelessWidget {
               controller: controller,
               keyboardType: keyboardType,
               textAlign: TextAlign.right,
-              style: const TextStyle(fontSize: 15),
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
               decoration: const InputDecoration(
                 isCollapsed: true,
                 border: InputBorder.none,
@@ -517,7 +513,7 @@ class FieldRow extends StatelessWidget {
   }
 }
 
-/// Plain underlined text field with a hint, used on the account screen.
+/// Text field in a rounded dark box, used on the account screen.
 class UnderlineField extends StatelessWidget {
   const UnderlineField({
     super.key,
@@ -533,26 +529,31 @@ class UnderlineField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    const border = OutlineInputBorder(
+      borderRadius: BorderRadius.all(Radius.circular(14)),
+      borderSide: BorderSide(color: AppColors.stroke),
+    );
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       child: TextField(
         controller: controller,
         keyboardType: keyboardType,
         readOnly: readOnly,
-        style: const TextStyle(fontSize: 15),
+        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
         decoration: InputDecoration(
           labelText: hint,
           labelStyle: const TextStyle(color: AppColors.muted),
-          border: const UnderlineInputBorder(
-            borderSide: BorderSide(color: AppColors.divider),
+          filled: true,
+          fillColor: AppColors.dark,
+          border: border,
+          enabledBorder: border,
+          focusedBorder: border.copyWith(
+            borderSide: const BorderSide(color: AppColors.accent, width: 1.5),
           ),
-          enabledBorder: const UnderlineInputBorder(
-            borderSide: BorderSide(color: AppColors.divider),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 14,
+            vertical: 14,
           ),
-          focusedBorder: const UnderlineInputBorder(
-            borderSide: BorderSide(color: AppColors.accent, width: 2),
-          ),
-          contentPadding: const EdgeInsets.symmetric(vertical: 10),
         ),
       ),
     );
@@ -567,6 +568,7 @@ class NavTile extends StatelessWidget {
     required this.onTap,
     this.subtitle,
     this.trailing,
+    this.color,
   });
   final IconData icon;
   final String title;
@@ -574,40 +576,42 @@ class NavTile extends StatelessWidget {
   final Widget? trailing;
   final VoidCallback onTap;
 
+  /// Red for destructive rows ("Гарах").
+  final Color? color;
+
   @override
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
+        padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
         child: Row(
           children: [
-            TileIcon(icon),
-            const SizedBox(width: 14),
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: Icon(icon, size: 19, color: color ?? AppColors.text),
+            ),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
+                  Text(title, style: AppText.body.copyWith(color: color)),
                   if (subtitle != null)
-                    Text(
-                      subtitle!,
-                      style: const TextStyle(
-                        color: AppColors.muted,
-                        fontSize: 12,
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(
+                        subtitle!,
+                        style: const TextStyle(
+                          color: AppColors.muted,
+                          fontSize: 12,
+                        ),
                       ),
                     ),
                 ],
               ),
             ),
-            ?trailing,
-            const Icon(Icons.chevron_right, color: AppColors.muted),
+            if (trailing != null) ...[trailing!, const SizedBox(width: 6)],
+            _chevron,
           ],
         ),
       ),
@@ -615,7 +619,17 @@ class NavTile extends StatelessWidget {
   }
 }
 
-/// Green text button for the app bar ("ХАДГАЛАХ").
+/// Muted value text before a row's chevron ("3 жолооч").
+class TrailingText extends StatelessWidget {
+  const TrailingText(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) =>
+      Text(text, style: const TextStyle(color: AppColors.muted, fontSize: 13));
+}
+
+/// Orange text button for the app bar ("ХАДГАЛАХ").
 class AppBarTextAction extends StatelessWidget {
   const AppBarTextAction(this.label, {super.key, required this.onPressed});
   final String label;
@@ -636,7 +650,7 @@ class AppBarTextAction extends StatelessWidget {
   }
 }
 
-/// Rounded status chip, e.g. "Хамгаалалттай".
+/// Rounded status chip, e.g. "Онлайн" or "−27°".
 class StatusPill extends StatelessWidget {
   const StatusPill({
     super.key,
@@ -644,11 +658,19 @@ class StatusPill extends StatelessWidget {
     required this.label,
     required this.color,
     required this.background,
+    this.textColor,
+    this.dot = false,
   });
   final IconData icon;
   final String label;
   final Color color;
   final Color background;
+
+  /// Defaults to [color].
+  final Color? textColor;
+
+  /// A small dot instead of [icon] ("● Онлайн").
+  final bool dot;
 
   @override
   Widget build(BuildContext context) {
@@ -658,18 +680,29 @@ class StatusPill extends StatelessWidget {
       decoration: BoxDecoration(
         color: background,
         borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.stroke),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 15, color: color),
-          const SizedBox(width: 5),
-          Text(
-            label,
-            style: TextStyle(
-              color: color,
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
+          if (dot)
+            Container(
+              width: 7,
+              height: 7,
+              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+            )
+          else
+            Icon(icon, size: 13, color: color),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              label,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: textColor ?? color,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ],
@@ -678,7 +711,7 @@ class StatusPill extends StatelessWidget {
   }
 }
 
-/// Circular quick-action button with a label below (Tesla-style row).
+/// Circular quick-action button with a label below ("Түгжих", "Байршил").
 /// Dips slightly and fires a light haptic on press so commands feel tactile.
 class QuickAction extends StatefulWidget {
   const QuickAction({
@@ -689,6 +722,7 @@ class QuickAction extends StatefulWidget {
     this.active = false,
     this.dark = false,
     this.size = 56,
+    this.busy = false,
   });
   final IconData icon;
   final String label;
@@ -696,6 +730,9 @@ class QuickAction extends StatefulWidget {
   final bool active;
   final bool dark;
   final double size;
+
+  /// Waiting for the car to answer: a spinner instead of the icon.
+  final bool busy;
 
   @override
   State<QuickAction> createState() => _QuickActionState();
@@ -707,12 +744,7 @@ class _QuickActionState extends State<QuickAction> {
   @override
   Widget build(BuildContext context) {
     final w = widget;
-    final bg = w.active
-        ? AppColors.accent
-        : w.dark
-        ? AppColors.darkSurface
-        : AppColors.background;
-    final fg = w.active || w.dark ? Colors.white : AppColors.text;
+    final fg = w.active ? AppColors.accent : AppColors.text;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -721,8 +753,14 @@ class _QuickActionState extends State<QuickAction> {
           duration: const Duration(milliseconds: 120),
           curve: Curves.easeOut,
           child: Material(
-            color: bg,
-            shape: const CircleBorder(),
+            color: w.active ? AppColors.accentSoft : AppColors.card,
+            shape: CircleBorder(
+              side: BorderSide(
+                color: w.active
+                    ? AppColors.accent.withValues(alpha: 0.6)
+                    : AppColors.stroke,
+              ),
+            ),
             child: InkWell(
               customBorder: const CircleBorder(),
               onTap: () {
@@ -739,26 +777,340 @@ class _QuickActionState extends State<QuickAction> {
                   duration: kFast,
                   transitionBuilder: (c, a) =>
                       ScaleTransition(scale: a, child: c),
-                  child: Icon(
-                    w.icon,
-                    key: ValueKey(w.icon),
-                    color: fg,
-                    size: 24,
-                  ),
+                  child: w.busy
+                      ? SizedBox.square(
+                          key: const ValueKey('busy'),
+                          dimension: 20,
+                          child: Center(
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: fg,
+                            ),
+                          ),
+                        )
+                      : Icon(
+                          w.icon,
+                          key: ValueKey(w.icon),
+                          color: fg,
+                          size: 21,
+                        ),
                 ),
               ),
             ),
           ),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 7),
         Text(
           w.label,
-          style: TextStyle(
-            fontSize: 12,
-            color: w.dark ? Colors.white70 : AppColors.text,
+          style: const TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w500,
+            color: AppColors.text,
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Primary orange button with the gradient from the style guide.
+class GradientButton extends StatelessWidget {
+  const GradientButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.icon,
+    this.trailingIcon,
+    this.busy = false,
+    this.height = 54,
+  });
+  final String label;
+  final VoidCallback? onPressed;
+  final IconData? icon;
+  final IconData? trailingIcon;
+  final bool busy;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onPressed != null && !busy;
+    return AnimatedOpacity(
+      duration: kFast,
+      opacity: enabled || busy ? 1 : 0.45,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: kAccentGradient,
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: enabled
+              ? [
+                  BoxShadow(
+                    color: AppColors.accent.withValues(alpha: 0.25),
+                    blurRadius: 18,
+                    offset: const Offset(0, 6),
+                  ),
+                ]
+              : null,
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: enabled
+                ? () {
+                    HapticFeedback.lightImpact();
+                    onPressed!();
+                  }
+                : null,
+            child: SizedBox(
+              height: height,
+              child: Center(
+                child: busy
+                    ? const SizedBox.square(
+                        dimension: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: AppColors.onAccent,
+                        ),
+                      )
+                    : Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (icon != null) ...[
+                            Icon(icon, size: 18, color: AppColors.onAccent),
+                            const SizedBox(width: 8),
+                          ],
+                          Text(
+                            label,
+                            style: const TextStyle(
+                              color: AppColors.onAccent,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          if (trailingIcon != null) ...[
+                            const SizedBox(width: 8),
+                            Icon(
+                              trailingIcon,
+                              size: 18,
+                              color: AppColors.onAccent,
+                            ),
+                          ],
+                        ],
+                      ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Dark secondary button ("+ 5 мин", "Түгжих"), or a coloured one
+/// ("Унтраах" in red) when [color] is given.
+class SoftButton extends StatelessWidget {
+  const SoftButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.icon,
+    this.color,
+    this.foreground,
+    this.busy = false,
+    this.height = 52,
+    this.selected = false,
+  });
+  final String label;
+  final VoidCallback? onPressed;
+  final IconData? icon;
+  final Color? color;
+  final Color? foreground;
+  final bool busy;
+  final double height;
+
+  /// Outlined in orange: the current choice.
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final fg =
+        foreground ??
+        (color != null
+            ? Colors.white
+            : selected
+            ? AppColors.accent
+            : AppColors.text);
+    return AnimatedOpacity(
+      duration: kFast,
+      opacity: onPressed == null && !busy ? 0.45 : 1,
+      child: Material(
+        color: color ?? (selected ? AppColors.accentSoft : AppColors.dark),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(
+            color: selected
+                ? AppColors.accent.withValues(alpha: 0.7)
+                : color == null
+                ? AppColors.stroke
+                : Colors.transparent,
+          ),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onPressed == null || busy
+              ? null
+              : () {
+                  HapticFeedback.lightImpact();
+                  onPressed!();
+                },
+          child: SizedBox(
+            height: height,
+            child: Center(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (busy)
+                    SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: fg,
+                      ),
+                    )
+                  else if (icon != null)
+                    Icon(icon, size: 18, color: fg),
+                  if ((busy || icon != null) && label.isNotEmpty)
+                    const SizedBox(width: 8),
+                  if (label.isNotEmpty)
+                    Flexible(
+                      child: Text(
+                        label,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: fg,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Small round dark button for headers ("‹", refresh, bell).
+class CircleIconButton extends StatelessWidget {
+  const CircleIconButton({
+    super.key,
+    required this.icon,
+    required this.onTap,
+    this.size = 40,
+    this.badge = false,
+    this.tooltip,
+    this.color = AppColors.card,
+    this.iconColor = AppColors.text,
+  });
+  final IconData icon;
+  final VoidCallback? onTap;
+  final double size;
+
+  /// Orange dot in the corner (unread alerts).
+  final bool badge;
+  final String? tooltip;
+  final Color color;
+  final Color iconColor;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget button = Material(
+      color: color,
+      shape: const CircleBorder(side: BorderSide(color: AppColors.stroke)),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: SizedBox.square(
+          dimension: size,
+          child: Icon(icon, size: size * 0.45, color: iconColor),
+        ),
+      ),
+    );
+    if (tooltip != null) button = Tooltip(message: tooltip!, child: button);
+    if (!badge) return button;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        button,
+        Positioned(
+          right: size * 0.2,
+          top: size * 0.2,
+          child: Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(
+              color: AppColors.accent,
+              shape: BoxShape.circle,
+              border: Border.all(color: AppColors.card, width: 1.5),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Big left-aligned title at the top of a tab ("Удирдлага", "Түүх").
+/// Shows a back button when the screen was pushed.
+class ScreenHeader extends StatelessWidget {
+  const ScreenHeader({
+    super.key,
+    required this.title,
+    this.trailing,
+    this.subtitle,
+    this.padding = const EdgeInsets.fromLTRB(20, 12, 16, 12),
+  });
+  final String title;
+  final Widget? subtitle;
+  final Widget? trailing;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final canPop = ModalRoute.of(context)?.impliesAppBarDismissal ?? false;
+    return Padding(
+      padding: padding,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              if (canPop) ...[
+                CircleIconButton(
+                  icon: LucideIcons.chevronLeft,
+                  size: 36,
+                  tooltip: 'Буцах',
+                  onTap: () => Navigator.of(context).maybePop(),
+                ),
+                const SizedBox(width: 12),
+              ],
+              Expanded(
+                child: Text(
+                  title,
+                  style: canPop
+                      ? AppText.h2
+                      : AppText.h2.copyWith(fontSize: 24),
+                ),
+              ),
+              ?trailing,
+            ],
+          ),
+          if (subtitle != null) ...[const SizedBox(height: 4), subtitle!],
+        ],
+      ),
     );
   }
 }
@@ -832,11 +1184,12 @@ class EmptyState extends StatelessWidget {
           Container(
             width: 72,
             height: 72,
-            decoration: const BoxDecoration(
-              color: AppColors.background,
+            decoration: BoxDecoration(
+              color: AppColors.card,
               shape: BoxShape.circle,
+              border: Border.all(color: AppColors.stroke),
             ),
-            child: Icon(icon, size: 34, color: AppColors.muted),
+            child: Icon(icon, size: 30, color: AppColors.muted),
           ),
           const SizedBox(height: 14),
           Text(
@@ -896,36 +1249,44 @@ class _TickerState extends State<Ticker> {
   Widget build(BuildContext context) => widget.builder(context);
 }
 
-/// Teardrop pin with the vehicle avatar inside.
+/// The car on the map: an orange disc with a car, in a soft halo.
 class VehicleMarker extends StatelessWidget {
-  const VehicleMarker({super.key, required this.vehicle});
+  const VehicleMarker({super.key, required this.vehicle, this.color});
   final Vehicle vehicle;
+
+  /// Red on the alarm screen.
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        VehicleAvatar(vehicle: vehicle, size: 44),
-        CustomPaint(size: const Size(12, 8), painter: _PinTipPainter()),
-      ],
+    final c = color ?? AppColors.accent;
+    return Container(
+      width: 56,
+      height: 56,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: c.withValues(alpha: 0.22),
+        border: Border.all(color: c.withValues(alpha: 0.45)),
+      ),
+      alignment: Alignment.center,
+      child: Container(
+        width: 34,
+        height: 34,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: c,
+          boxShadow: [
+            BoxShadow(color: c.withValues(alpha: 0.6), blurRadius: 12),
+          ],
+        ),
+        child: Icon(
+          LucideIcons.carFront,
+          size: 18,
+          color: color == null ? AppColors.onAccent : Colors.white,
+        ),
+      ),
     );
   }
-}
-
-class _PinTipPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final path = Path()
-      ..moveTo(0, 0)
-      ..lineTo(size.width, 0)
-      ..lineTo(size.width / 2, size.height)
-      ..close();
-    canvas.drawPath(path, Paint()..color = Colors.white);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 class PhoneMarker extends StatelessWidget {
@@ -934,14 +1295,14 @@ class PhoneMarker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: const BoxDecoration(
-        color: Color(0x332F80ED),
+      decoration: BoxDecoration(
+        color: const Color(0xFF2F6FED).withValues(alpha: 0.25),
         shape: BoxShape.circle,
       ),
       padding: const EdgeInsets.all(6),
       child: Container(
         decoration: BoxDecoration(
-          color: AppColors.blue,
+          color: const Color(0xFF3B82F6),
           shape: BoxShape.circle,
           border: Border.all(color: Colors.white, width: 3),
         ),
@@ -961,6 +1322,7 @@ class VehicleMap extends StatelessWidget {
     this.zoom = 15,
     this.accuracyMeters,
     this.showVehicle = true,
+    this.markerColor,
   });
   final Vehicle vehicle;
   final LatLng? location;
@@ -975,6 +1337,9 @@ class VehicleMap extends StatelessWidget {
   /// False when the car's position is unknown: no car pin is drawn.
   final bool showVehicle;
 
+  /// The car pin's colour; orange by default.
+  final Color? markerColor;
+
   @override
   Widget build(BuildContext context) {
     final at = location ?? vehicle.location;
@@ -983,6 +1348,7 @@ class VehicleMap extends StatelessWidget {
       options: MapOptions(
         initialCenter: at,
         initialZoom: zoom,
+        backgroundColor: AppColors.background,
         interactionOptions: InteractionOptions(
           flags: interactive
               ? InteractiveFlag.all & ~InteractiveFlag.rotate
@@ -1003,8 +1369,8 @@ class VehicleMap extends StatelessWidget {
                 point: at,
                 radius: accuracyMeters!,
                 useRadiusInMeter: true,
-                color: AppColors.blue.withValues(alpha: 0.12),
-                borderColor: AppColors.blue.withValues(alpha: 0.4),
+                color: AppColors.accent.withValues(alpha: 0.12),
+                borderColor: AppColors.accent.withValues(alpha: 0.4),
                 borderStrokeWidth: 1.5,
               ),
             ],
@@ -1021,14 +1387,116 @@ class VehicleMap extends StatelessWidget {
             if (showVehicle)
               Marker(
                 point: at,
-                width: 48,
+                width: 56,
                 height: 56,
-                alignment: Alignment.topCenter,
-                child: VehicleMarker(vehicle: vehicle),
+                child: VehicleMarker(vehicle: vehicle, color: markerColor),
               ),
           ],
         ),
       ],
+    );
+  }
+}
+
+/// Asset paths bundled with the app, read once.
+final Future<Set<String>> _bundledAssets = AssetManifest.loadFromAssetBundle(
+  rootBundle,
+).then((m) => m.listAssets().toSet(), onError: (_) => <String>{});
+
+/// A photo from `assets/` (e.g. one exported from the Figma file) when the
+/// app ships it, otherwise [fallback]. Lets the design's photos be dropped
+/// into `assets/` later without code changes.
+class PhotoBackdrop extends StatelessWidget {
+  const PhotoBackdrop({
+    super.key,
+    required this.asset,
+    required this.fallback,
+    this.alignment = Alignment.center,
+  });
+  final String asset;
+  final Widget fallback;
+  final Alignment alignment;
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<Set<String>>(
+      future: _bundledAssets,
+      builder: (context, snap) {
+        if (snap.data?.contains(asset) != true) return fallback;
+        return Image.asset(
+          asset,
+          fit: BoxFit.cover,
+          alignment: alignment,
+          errorBuilder: (_, _, _) => fallback,
+        );
+      },
+    );
+  }
+}
+
+/// Wide row card with a tinted icon, two lines and a chevron
+/// ("Дараагийн асаалт · Маргааш 07:30").
+class InfoRowCard extends StatelessWidget {
+  const InfoRowCard({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.value,
+    this.onTap,
+    this.iconColor = AppColors.accent,
+    this.iconBackground = AppColors.accentSoft,
+    this.trailing,
+    this.color = AppColors.card,
+  });
+  final IconData icon;
+  final String label;
+  final String value;
+  final VoidCallback? onTap;
+  final Color iconColor;
+  final Color iconBackground;
+  final Widget? trailing;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      onTap: onTap,
+      color: color,
+      padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
+      child: Row(
+        children: [
+          TileIcon(
+            icon,
+            color: iconColor,
+            background: iconBackground,
+            size: 34,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: const TextStyle(
+                    color: AppColors.muted,
+                    fontSize: 11.5,
+                  ),
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  value,
+                  style: const TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          trailing ?? (onTap != null ? _chevron : const SizedBox.shrink()),
+        ],
+      ),
     );
   }
 }

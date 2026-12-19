@@ -4,11 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../app_state.dart';
 import '../commands.dart';
-import '../shell.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 
@@ -143,28 +143,18 @@ class _TrackScreenState extends State<TrackScreen> {
     // A real car with no GPS answer yet: don't show the made-up position.
     final known = !state.isLinked(v) || v.hasFix;
     final fixAge = v.fixAt == null ? null : DateTime.now().difference(v.fixAt!);
+    final lines = v.address.split('\n');
+    final place = lines.first;
+    final area = lines.length > 1 ? lines.skip(1).join(', ') : '';
+    final when = fixAge != null
+        ? fixAgeText(fixAge)
+        : known
+        ? 'Шинэчилсэн ${formatStamp(v.updatedAt)}'
+        : v.noGps
+        ? 'GPS байршил одоогоор алга'
+        : 'Байршил авч байна…';
+    final accuracy = v.fix?.accuracyMeters;
     return Scaffold(
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        leading: const _Floating(child: MenuButton()),
-        title: const _Floating(
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Text('GPS байршил'),
-          ),
-        ),
-        actions: [
-          _Floating(
-            child: IconButton(
-              tooltip: 'Шинэчлэх',
-              icon: const Icon(Icons.refresh),
-              onPressed: () => _locate(manual: true),
-            ),
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
       body: LayoutBuilder(
         builder: (context, c) => Stack(
           children: [
@@ -177,31 +167,80 @@ class _TrackScreenState extends State<TrackScreen> {
                 phone: state.phoneLocation,
                 controller: _map,
                 interactive: true,
-                accuracyMeters: v.fix?.accuracyMeters,
+                accuracyMeters: accuracy,
+              ),
+            ),
+            // Keeps the title readable over the map.
+            const Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: 130,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Color(0xE60A0D12), Color(0x000A0D12)],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 10, 16, 0),
+                child: Row(
+                  children: [
+                    const Icon(
+                      LucideIcons.mapPin,
+                      size: 17,
+                      color: AppColors.accent,
+                    ),
+                    const SizedBox(width: 6),
+                    const Expanded(
+                      child: Text(
+                        'Байршил',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    CircleIconButton(
+                      icon: LucideIcons.refreshCw,
+                      tooltip: 'Шинэчлэх',
+                      onTap: () => _locate(manual: true),
+                    ),
+                  ],
+                ),
               ),
             ),
             // Keep the map buttons riding just above the draggable sheet.
             ListenableBuilder(
               listenable: _sheet,
               builder: (context, child) {
-                final ext = _sheet.isAttached ? _sheet.size : 0.3;
+                final ext = _sheet.isAttached ? _sheet.size : 0.36;
                 return Positioned(
-                  right: 12,
-                  bottom: c.maxHeight * ext + 12,
+                  right: 16,
+                  bottom: c.maxHeight * ext + 14,
                   child: child!,
                 );
               },
               child: Column(
                 children: [
-                  _MapFab(
-                    icon: Icons.directions_car_outlined,
+                  CircleIconButton(
+                    icon: LucideIcons.carFront,
                     tooltip: 'Машин',
+                    size: 44,
                     onTap: () => known ? _moveTo(v.location) : _noFix(),
                   ),
                   const SizedBox(height: 10),
-                  _MapFab(
-                    icon: Icons.my_location,
+                  CircleIconButton(
+                    icon: LucideIcons.locateFixed,
                     tooltip: 'Миний байршил',
+                    size: 44,
                     onTap: () => _map.move(state.phoneLocation, 16),
                   ),
                 ],
@@ -209,15 +248,16 @@ class _TrackScreenState extends State<TrackScreen> {
             ),
             DraggableScrollableSheet(
               controller: _sheet,
-              initialChildSize: 0.3,
-              minChildSize: 0.16,
-              maxChildSize: 0.55,
+              initialChildSize: 0.36,
+              minChildSize: 0.18,
+              maxChildSize: 0.6,
               snap: true,
               builder: (context, scroll) => Container(
                 decoration: const BoxDecoration(
                   color: AppColors.card,
                   borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-                  boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 16)],
+                  border: Border(top: BorderSide(color: AppColors.stroke)),
+                  boxShadow: [BoxShadow(color: Colors.black54, blurRadius: 24)],
                 ),
                 child: ListView(
                   controller: scroll,
@@ -225,38 +265,32 @@ class _TrackScreenState extends State<TrackScreen> {
                   children: [
                     Center(
                       child: Container(
-                        width: 40,
+                        width: 36,
                         height: 4,
                         decoration: BoxDecoration(
-                          color: AppColors.divider,
+                          color: AppColors.darkSurface,
                           borderRadius: BorderRadius.circular(2),
                         ),
                       ),
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 16),
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        VehicleAvatar(vehicle: v, size: 44),
-                        const SizedBox(width: 12),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                v.name,
-                                style: const TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w700,
-                                ),
+                                known ? place : v.name,
+                                style: AppText.h3.copyWith(fontSize: 18),
                               ),
+                              const SizedBox(height: 3),
                               Text(
-                                fixAge != null
-                                    ? fixAgeText(fixAge)
-                                    : known
-                                    ? 'Шинэчилсэн ${formatStamp(v.updatedAt)}'
-                                    : v.noGps
-                                    ? 'GPS байршил одоогоор алга'
-                                    : 'Байршил авч байна…',
+                                [
+                                  if (known && area.isNotEmpty) area,
+                                  when,
+                                ].join(' · '),
                                 style: const TextStyle(
                                   color: AppColors.muted,
                                   fontSize: 12,
@@ -265,66 +299,52 @@ class _TrackScreenState extends State<TrackScreen> {
                             ],
                           ),
                         ),
-                        if (known)
-                          StatusPill(
-                            icon: Icons.near_me_outlined,
-                            label: state.distance(meters),
-                            color: AppColors.blue,
-                            background: AppColors.blueSoft,
-                          ),
                       ],
                     ),
+                    if (!known) ...[
+                      const SizedBox(height: 12),
+                      const Text(
+                        'Машин GPS байршил илгээгээгүй байна. '
+                        'GPS ажиллаж эхлэхэд энд харагдана.',
+                        style: TextStyle(fontSize: 13.5),
+                      ),
+                    ],
                     const SizedBox(height: 14),
-                    Row(
-                      children: [
-                        Icon(
-                          known
-                              ? Icons.place_outlined
-                              : Icons.location_off_outlined,
-                          color: AppColors.muted,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            known
-                                ? v.address
-                                : 'Машин GPS байршил илгээгээгүй байна. '
-                                      'GPS ажиллаж эхлэхэд энд харагдана.',
-                            style: const TextStyle(fontSize: 14),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
                     Wrap(
                       spacing: 6,
                       runSpacing: 6,
                       children: [
+                        if (known)
+                          StatusPill(
+                            icon: LucideIcons.navigation,
+                            label: 'Танаас ${state.distance(meters)}',
+                            color: AppColors.muted,
+                            textColor: AppColors.text,
+                            background: AppColors.dark,
+                          ),
+                        if (accuracy != null)
+                          StatusPill(
+                            icon: LucideIcons.signal,
+                            label: 'GPS ±${accuracy.round()} м',
+                            color: AppColors.muted,
+                            textColor: AppColors.text,
+                            background: AppColors.dark,
+                          ),
                         if (fixAge != null && fixAge.inMinutes >= 2)
                           const StatusPill(
-                            icon: Icons.history,
+                            icon: LucideIcons.history,
                             label: 'Сүүлийн мэдэгдэж буй байршил',
                             color: AppColors.amber,
                             background: AppColors.amberSoft,
                           ),
                         if (v.fix != null && v.fix!.speedKmh > 5)
                           StatusPill(
-                            icon: Icons.speed,
+                            icon: LucideIcons.gauge,
                             label:
                                 'Явж байна · ${v.fix!.speedKmh.round()} км/ц',
                             color: AppColors.blue,
                             background: AppColors.blueSoft,
                           ),
-                        StatusPill(
-                          icon: Icons.local_parking,
-                          label: v.engineOn ? 'Асаалттай' : 'Зогсоолд',
-                          color: v.engineOn
-                              ? AppColors.accent
-                              : AppColors.muted,
-                          background: v.engineOn
-                              ? AppColors.accentSoft
-                              : AppColors.background,
-                        ),
                         // Real car: the alarm state it reports (lock state
                         // is unknown). Demo car: the pretend lock.
                         if (!state.isRealCar(v) || v.alarmKnown)
@@ -334,12 +354,13 @@ class _TrackScreenState extends State<TrackScreen> {
                                   ? v.armed
                                   : v.locked;
                               return StatusPill(
-                                icon: Icons.shield_outlined,
+                                icon: on
+                                    ? LucideIcons.shieldCheck
+                                    : LucideIcons.shieldOff,
                                 label: on ? 'Хамгаалалттай' : 'Хамгаалалтгүй',
-                                color: on ? AppColors.accent : AppColors.amber,
-                                background: on
-                                    ? AppColors.accentSoft
-                                    : AppColors.amberSoft,
+                                color: on ? AppColors.green : AppColors.amber,
+                                textColor: AppColors.text,
+                                background: AppColors.dark,
                               );
                             },
                           ),
@@ -347,22 +368,38 @@ class _TrackScreenState extends State<TrackScreen> {
                     ),
                     const SizedBox(height: 18),
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceAround,
                       children: [
-                        QuickAction(
-                          icon: Icons.campaign_outlined,
-                          label: 'Дуут дохио',
-                          onTap: () => run.siren(v),
+                        Expanded(
+                          child: GradientButton(
+                            label: 'Чиглэл',
+                            icon: LucideIcons.navigation,
+                            height: 52,
+                            onPressed: () => _openInMaps(v),
+                          ),
                         ),
-                        QuickAction(
-                          icon: Icons.map_outlined,
-                          label: 'Газрын зураг',
-                          onTap: () => _openInMaps(v),
+                        const SizedBox(width: 10),
+                        SizedBox(
+                          width: 52,
+                          child: Tooltip(
+                            message: 'Хуваалцах',
+                            child: SoftButton(
+                              label: '',
+                              icon: LucideIcons.share2,
+                              onPressed: () => _shareLocation(v),
+                            ),
+                          ),
                         ),
-                        QuickAction(
-                          icon: Icons.share_outlined,
-                          label: 'Хуваалцах',
-                          onTap: () => _shareLocation(v),
+                        const SizedBox(width: 10),
+                        SizedBox(
+                          width: 52,
+                          child: Tooltip(
+                            message: 'Дуут дохио',
+                            child: SoftButton(
+                              label: '',
+                              icon: LucideIcons.volume2,
+                              onPressed: () => run.siren(v),
+                            ),
+                          ),
                         ),
                       ],
                     ),
@@ -373,47 +410,6 @@ class _TrackScreenState extends State<TrackScreen> {
           ],
         ),
       ),
-    );
-  }
-}
-
-/// White rounded backdrop so app bar items stay readable over the map.
-class _Floating extends StatelessWidget {
-  const _Floating({required this.child});
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(4),
-      child: Material(
-        color: AppColors.card,
-        elevation: 2,
-        shadowColor: Colors.black26,
-        borderRadius: BorderRadius.circular(24),
-        child: child,
-      ),
-    );
-  }
-}
-
-class _MapFab extends StatelessWidget {
-  const _MapFab({
-    required this.icon,
-    required this.onTap,
-    required this.tooltip,
-  });
-  final IconData icon;
-  final VoidCallback onTap;
-  final String tooltip;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: AppColors.card,
-      shape: const CircleBorder(),
-      elevation: 3,
-      child: IconButton(tooltip: tooltip, icon: Icon(icon), onPressed: onTap),
     );
   }
 }

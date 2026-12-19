@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../app_state.dart';
-import '../shell.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 
@@ -31,7 +31,6 @@ class ActivityScreen extends StatefulWidget {
 
 class _ActivityScreenState extends State<ActivityScreen> {
   _Filter _filter = _Filter.all;
-  final _collapsed = <String>{};
 
   String _groupOf(DateTime t) {
     final now = DateTime.now();
@@ -46,141 +45,159 @@ class _ActivityScreenState extends State<ActivityScreen> {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final events = state.events.where(_filter.matches).toList();
+    final alerts = state.events.where(_Filter.alerts.matches).length;
     final groups = <String, List<ActivityEvent>>{};
     for (final e in events) {
       groups.putIfAbsent(_groupOf(e.time), () => []).add(e);
     }
     return Scaffold(
-      appBar: AppBar(leading: const MenuButton(), title: const Text('Түүх')),
-      body: Column(
-        children: [
-          SizedBox(
-            height: 48,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              children: [
-                for (final f in _Filter.values)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(f.label),
-                      selected: _filter == f,
-                      onSelected: (_) => setState(() => _filter = f),
-                      showCheckmark: false,
-                      selectedColor: AppColors.accent,
-                      backgroundColor: AppColors.card,
-                      side: BorderSide.none,
-                      shape: const StadiumBorder(),
-                      labelStyle: TextStyle(
-                        color: _filter == f
-                            ? AppColors.onAccent
-                            : AppColors.text,
-                        fontWeight: FontWeight.w600,
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const ScreenHeader(title: 'Түүх'),
+            SizedBox(
+              height: 40,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                children: [
+                  for (final f in const [
+                    _Filter.all,
+                    _Filter.commands,
+                    _Filter.alerts,
+                  ])
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: _FilterChip(
+                        label: f.label,
+                        selected: _filter == f,
+                        count: f == _Filter.alerts ? alerts : 0,
+                        onTap: () => setState(() => _filter = f),
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
-          ),
-          Expanded(
-            child: AnimatedSwitcher(
-              duration: kFast,
-              child: events.isEmpty
-                  ? const EmptyState(
-                      key: ValueKey('empty'),
-                      icon: Icons.inbox_outlined,
-                      message: 'Мэдээлэл алга',
-                    )
-                  : ListView(
-                      key: ValueKey(_filter),
-                      padding: const EdgeInsets.only(bottom: 24),
-                      children: [
-                        for (final (i, entry) in groups.entries.indexed)
-                          FadeInUp(
-                            key: ValueKey(entry.key),
-                            order: i,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                InkWell(
-                                  onTap: () => setState(
-                                    () => _collapsed.contains(entry.key)
-                                        ? _collapsed.remove(entry.key)
-                                        : _collapsed.add(entry.key),
+            const SizedBox(height: 4),
+            Expanded(
+              child: AnimatedSwitcher(
+                duration: kFast,
+                child: events.isEmpty
+                    ? const EmptyState(
+                        key: ValueKey('empty'),
+                        icon: LucideIcons.inbox,
+                        message: 'Мэдээлэл алга',
+                      )
+                    : ListView(
+                        key: ValueKey(_filter),
+                        padding: const EdgeInsets.only(bottom: 24),
+                        children: [
+                          for (final (i, entry) in groups.entries.indexed)
+                            FadeInUp(
+                              key: ValueKey(entry.key),
+                              order: i,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  GroupLabel(entry.key),
+                                  GroupCard(
+                                    children: [
+                                      for (final e in entry.value)
+                                        _EventTile(event: e),
+                                    ],
                                   ),
-                                  child: Padding(
-                                    padding: const EdgeInsets.fromLTRB(
-                                      28,
-                                      12,
-                                      20,
-                                      8,
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        Text(
-                                          entry.key,
-                                          style: const TextStyle(
-                                            color: AppColors.muted,
-                                            fontWeight: FontWeight.w700,
-                                            fontSize: 12,
-                                            letterSpacing: 0.5,
-                                          ),
-                                        ),
-                                        const Spacer(),
-                                        AnimatedRotation(
-                                          turns: _collapsed.contains(entry.key)
-                                              ? -0.25
-                                              : 0,
-                                          duration: kFast,
-                                          child: const Icon(
-                                            Icons.expand_more,
-                                            color: AppColors.muted,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                                AnimatedSize(
-                                  duration: kFast,
-                                  alignment: Alignment.topCenter,
-                                  child: _collapsed.contains(entry.key)
-                                      ? const SizedBox(width: double.infinity)
-                                      : GroupCard(
-                                          children: [
-                                            for (final e in entry.value)
-                                              _EventTile(event: e),
-                                          ],
-                                        ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
-                          ),
-                      ],
-                    ),
+                        ],
+                      ),
+              ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// "Бүгд" / "Команд" / "Сэрэмжлүүлэг ②".
+class _FilterChip extends StatelessWidget {
+  const _FilterChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.count = 0,
+  });
+  final String label;
+  final bool selected;
+  final int count;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: selected ? AppColors.text : AppColors.card,
+      shape: StadiumBorder(
+        side: BorderSide(
+          color: selected ? Colors.transparent : AppColors.stroke,
+        ),
+      ),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  color: selected ? AppColors.background : AppColors.text,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 13,
+                ),
+              ),
+              if (count > 0) ...[
+                const SizedBox(width: 6),
+                Container(
+                  constraints: const BoxConstraints(minWidth: 18),
+                  height: 18,
+                  padding: const EdgeInsets.symmetric(horizontal: 5),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: AppColors.red,
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  child: Text(
+                    count > 99 ? '99+' : '$count',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
 }
 
 class _EventIcon extends StatelessWidget {
-  const _EventIcon({required this.type, this.size = 42});
+  const _EventIcon({required this.type, this.size = 38});
   final EventType type;
   final double size;
 
   @override
   Widget build(BuildContext context) {
     final (fg, bg) = eventColors(type);
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
-      child: Icon(eventIcon(type), color: fg, size: size * 0.5),
-    );
+    return TileIcon(eventIcon(type), color: fg, background: bg, size: size);
   }
 }
 
@@ -190,15 +207,25 @@ class _EventTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final by = event.by;
+    final who = by == null
+        ? null
+        : by.isMe
+        ? 'Та'
+        : by.name.split(' ').first;
     return InkWell(
       onTap: () => Navigator.of(context).push(
         MaterialPageRoute(builder: (_) => ActivityDetailScreen(event: event)),
       ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
         child: Row(
           children: [
-            _EventIcon(type: event.type),
+            // Someone else did it: their avatar, as in the design.
+            if (by != null && !by.isMe)
+              PersonAvatar(driver: by, size: 38)
+            else
+              _EventIcon(type: event.type),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -208,37 +235,27 @@ class _EventTile extends StatelessWidget {
                     event.title,
                     style: TextStyle(
                       fontWeight: FontWeight.w600,
-                      fontSize: 15,
+                      fontSize: 14.5,
                       color: event.isAlert ? eventColors(event.type).$1 : null,
                     ),
                   ),
                   const SizedBox(height: 2),
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          event.vehicle.name,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: AppColors.muted,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                      if (event.by != null) ...[
-                        const SizedBox(width: 6),
-                        PersonAvatar(driver: event.by!, size: 16),
-                      ],
-                    ],
+                  Text(
+                    [?who, event.vehicle.name].join(' · '),
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppColors.muted,
+                      fontSize: 12,
+                    ),
                   ),
                 ],
               ),
             ),
+            const SizedBox(width: 8),
             Text(
               '${two(event.time.hour)}:${two(event.time.minute)}',
-              style: const TextStyle(color: AppColors.muted, fontSize: 13),
+              style: const TextStyle(color: AppColors.muted, fontSize: 12.5),
             ),
-            const Icon(Icons.chevron_right, color: AppColors.muted),
           ],
         ),
       ),
@@ -304,7 +321,11 @@ class ActivityDetailScreen extends StatelessWidget {
                 const SizedBox(height: 14),
                 Row(
                   children: [
-                    const Icon(Icons.place_outlined, color: AppColors.muted),
+                    const Icon(
+                      LucideIcons.mapPin,
+                      color: AppColors.muted,
+                      size: 20,
+                    ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
@@ -327,7 +348,9 @@ class ActivityDetailScreen extends StatelessWidget {
                 const SizedBox(height: 16),
                 SizedBox(
                   width: double.infinity,
-                  child: FilledButton.icon(
+                  child: GradientButton(
+                    label: 'Хуваалцах',
+                    icon: LucideIcons.share2,
                     onPressed: () {
                       final p = event.location;
                       Clipboard.setData(
@@ -343,8 +366,6 @@ class ActivityDetailScreen extends StatelessWidget {
                         icon: Icons.link,
                       );
                     },
-                    icon: const Icon(Icons.share_outlined),
-                    label: const Text('Хуваалцах'),
                   ),
                 ),
               ],
